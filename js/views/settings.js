@@ -1,0 +1,140 @@
+// সেটিংস — language, theme, PIN lock, backup/restore, data reset, install.
+
+import { state, exportAll, importAll, clearData, loadDemo } from '../db.js';
+import { t } from '../i18n.js';
+import { html, str, icon, logo, on, toast, confirmDialog, download } from '../ui.js';
+import { navigate, refresh } from '../router.js';
+import { setLanguage, setTheme } from '../prefs.js';
+import { openPinSetup, openPinDisable } from '../lock.js';
+import { pwa, installApp } from '../pwa.js';
+import { todayISO } from '../calc.js';
+
+const STORAGE_LABEL = { idb: 'storage_idb', local: 'storage_local_ls', memory: 'storage_memory' };
+export const APP_VERSION = '1.0.0';
+
+export default {
+  title: () => t('settings_title'),
+  back: () => '/home',
+
+  render() {
+    const s = state.settings;
+    const seg = (act, current, options) => html`
+      <div class="seg">
+        ${options.map(([v, label]) => html`<button type="button" class="${current === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`)}
+      </div>`;
+
+    return str(html`
+      <div class="settings">
+        <section class="card set-card">
+          <h3>${icon('globe', 18)}${t('language')}</h3>
+          ${seg('lang', s.lang, [['bn', 'বাংলা'], ['en', 'English']])}
+        </section>
+
+        <section class="card set-card">
+          <h3>${icon('sun', 18)}${t('theme')}</h3>
+          ${seg('theme', s.theme, [['light', t('theme_light')], ['dark', t('theme_dark')], ['system', t('theme_system')]])}
+        </section>
+
+        <section class="card set-card">
+          <h3>${icon('lock', 18)}${t('pin_lock')}</h3>
+          <div class="set-row">
+            <span>${s.pin ? t('pin_enabled') : t('pin_disabled')}</span>
+            <button type="button" class="btn sm ${s.pin ? 'tonal' : 'primary'}" data-act="pin">${s.pin ? t('pin_off') : t('pin_on')}</button>
+          </div>
+        </section>
+
+        <section class="card set-card">
+          <h3>${icon('database', 18)}${t('backup')}</h3>
+          <p class="muted">${t('backup_hint')}</p>
+          <div class="row-2 stack-sm">
+            <button type="button" class="btn tonal" data-act="export">${icon('download', 18)}${t('backup_export')}</button>
+            <button type="button" class="btn tonal" data-act="import">${icon('upload', 18)}${t('backup_import')}</button>
+          </div>
+          <input type="file" accept="application/json,.json" hidden data-change="file">
+          <div class="set-row muted">
+            <span>${icon('refresh', 18)}${t('drive_backup')}</span>
+            <span class="chip">${t('coming_soon')}</span>
+          </div>
+        </section>
+
+        <section class="card set-card">
+          <h3>${icon('box', 18)}${t('data_section')}</h3>
+          <button type="button" class="btn tonal block" data-act="demo">${icon('refresh', 18)}${t('load_demo')}</button>
+          <button type="button" class="btn danger-ghost block" data-act="clear">${icon('trash', 18)}${t('clear_data')}</button>
+        </section>
+
+        <section class="card set-card">
+          <h3>${icon('smartphone', 18)}${t('install_app')}</h3>
+          <p class="muted">${t('install_hint')}</p>
+          ${pwa.prompt ? html`<button type="button" class="btn primary block" data-act="install">${icon('download', 18)}${t('install_app')}</button>` : ''}
+        </section>
+
+        <section class="card set-card about">
+          <h3>${icon('info', 18)}${t('about')}</h3>
+          <div class="about-row">
+            ${logo(48)}
+            <div>
+              <b>${t('app_name')}</b>
+              <small>${t('version')} ${APP_VERSION} · ${t('offline_ready')}</small>
+              <small>${t('storage_local')} · ${t(STORAGE_LABEL[state.storage] || 'storage_idb')}</small>
+            </div>
+          </div>
+        </section>
+      </div>`);
+  },
+
+  mount(root, params, scope) {
+    const file = root.querySelector('input[type=file]');
+
+    on(scope, 'lang', (el) => setLanguage(el.dataset.v));
+    on(scope, 'theme', async (el) => { await setTheme(el.dataset.v); refresh(); });
+    on(scope, 'pin', () => {
+      if (state.settings.pin) openPinDisable({ onDone: refresh });
+      else openPinSetup({ onDone: refresh });
+    });
+    on(scope, 'export', () => {
+      download(`hawkeri-khata-backup-${todayISO()}.json`, JSON.stringify(exportAll(), null, 2), 'application/json');
+      toast(t('backup_done'));
+    });
+    on(scope, 'import', () => file && file.click());
+    on(scope, 'file', async (el) => {
+      const f = el.files && el.files[0];
+      el.value = '';
+      if (!f) return;
+      let data;
+      try {
+        data = JSON.parse(await f.text());
+      } catch {
+        return toast(t('import_invalid'), 'err');
+      }
+      if (!data || data.app !== 'hawkeri-khata') return toast(t('import_invalid'), 'err');
+      const ok = await confirmDialog({ title: t('import_confirm_title'), text: t('import_confirm_text'), yes: t('backup_import') });
+      if (!ok) return;
+      try {
+        await importAll(data);
+      } catch {
+        return toast(t('import_invalid'), 'err');
+      }
+      toast(t('import_done'));
+      navigate('/home');
+    });
+    on(scope, 'demo', async () => {
+      const ok = await confirmDialog({ title: t('load_demo'), text: t('load_demo_confirm'), yes: t('load_demo') });
+      if (!ok) return;
+      await loadDemo();
+      toast(t('demo_loaded'));
+      navigate('/home');
+    });
+    on(scope, 'clear', async () => {
+      const ok = await confirmDialog({ title: t('clear_confirm_title'), text: t('clear_confirm_text'), yes: t('clear_data') });
+      if (!ok) return;
+      await clearData();
+      toast(t('data_cleared'));
+      navigate('/home');
+    });
+    on(scope, 'install', async () => {
+      await installApp();
+      refresh();
+    });
+  },
+};

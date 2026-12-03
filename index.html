@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="bn" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>হকারি খাতা</title>
+  <meta name="description" content="হকারি ব্যবসার প্রতিদিনের হিসাব — মাল দেওয়া, ফেরত, বাকি, স্টক ও রিপোর্ট। ইন্টারনেট ছাড়াই চলে।">
+  <meta name="theme-color" content="#0E7C6B">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="হকারি খাতা">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- splash shown until the database is ready -->
+  <div id="boot" class="boot">
+    <div class="boot-card">
+      <svg class="logo" width="72" height="72" viewBox="0 0 64 64" role="img" aria-label="Hawkeri Khata">
+        <defs><linearGradient id="hk-boot" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B6B5C"/><stop offset="1" stop-color="#1BA98D"/></linearGradient></defs>
+        <rect width="64" height="64" rx="17" fill="url(#hk-boot)"/><circle cx="53" cy="11" r="19" fill="#fff" opacity=".09"/>
+        <path transform="translate(17.24 48.5) scale(.0492 -.0492)" fill="#fff" d="M84 681Q159 681 205.5 633.5Q252 586 252 499V462H287V342H252L253 173Q253 142 273.5 126.0Q294 110 326 110Q386 110 418.0 152.5Q450 195 450 258Q450 343 375 343Q353 343 333 339V461Q364 468 396 468Q492 468 541.0 410.5Q590 353 590 258Q590 146 519.0 68.0Q448 -10 326 -10Q237 -10 175.0 38.5Q113 87 113 173V342H34V462H113V473Q113 551 47 551Q19 551 10 550V674Q51 681 84 681Z"/>
+      </svg>
+      <b>হকারি খাতা</b>
+      <span class="boot-dots"><i></i><i></i><i></i></span>
+    </div>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="main">
+      <header class="topbar" id="topbar"></header>
+      <main class="outlet" id="outlet"></main>
+      <nav class="bottom-nav" id="bottom-nav" aria-label="Main"></nav>
+    </div>
+  </div>
+
+  <div id="sheet-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <div id="lock-root"></div>
+
+  <noscript>
+    <div style="padding:24px;font-family:sans-serif;text-align:center">
+      এই অ্যাপ চালাতে JavaScript চালু করুন।<br>Please enable JavaScript to use this app.
+    </div>
+  </noscript>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "hawkeri-khata",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "হকারি ব্যবসার হিসাব অ্যাপ — offline-first PWA (IndexedDB, বাংলা + English)",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/calc.test.mjs",
+    "build": "node scripts/build-single.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "license": "MIT"
+}
