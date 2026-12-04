@@ -2,15 +2,67 @@
 
 import { state, exportAll, importAll, clearData, loadDemo } from '../db.js';
 import { t } from '../i18n.js';
-import { html, str, icon, logo, on, toast, confirmDialog, download } from '../ui.js';
+import { html, str, icon, logo, on, toast, confirmDialog, download, openSheet } from '../ui.js';
 import { navigate, refresh } from '../router.js';
 import { setLanguage, setTheme } from '../prefs.js';
 import { openPinSetup, openPinDisable } from '../lock.js';
 import { pwa, installApp } from '../pwa.js';
 import { todayISO } from '../calc.js';
+import { syncStatus, isSyncEnabled, connectSync, disconnectSync, pullNow, pushNow } from '../sync.js';
 
 const STORAGE_LABEL = { idb: 'storage_idb', local: 'storage_local_ls', memory: 'storage_memory' };
 export const APP_VERSION = '1.0.0';
+
+const SYNC_CHIP = {
+  ok: ['green', 'sync_on'],
+  syncing: ['amber', 'sync_syncing'],
+  offline: ['amber', 'sync_offline'],
+  error: ['red', 'sync_err'],
+  off: ['', 'sync_disabled'],
+};
+
+function openSyncSheet() {
+  const s = state.settings;
+  const enabled = isSyncEnabled();
+  const sh = openSheet({
+    title: t('cloud_sync'),
+    body: html`
+      <form class="form" data-submit="save-sync" autocomplete="off">
+        <p class="muted">${t('sync_guide')}</p>
+        <label class="field">
+          <span class="field-label">${t('sync_url')}</span>
+          <input class="input" name="syncUrl" type="url" value="${s.syncUrl || ''}" placeholder="${t('sync_url_ph')}" data-autofocus>
+        </label>
+        <label class="field">
+          <span class="field-label">${t('sync_key')}</span>
+          <input class="input" name="syncKey" type="text" value="${s.syncKey || ''}" placeholder="${t('sync_key_ph')}">
+        </label>
+      </form>`,
+    footer: html`
+      <div class="row-2">
+        ${enabled ? html`<button type="button" class="btn danger-ghost" data-act="disconnect">${t('sync_off')}</button>` : ''}
+        <button type="button" class="btn primary ${enabled ? '' : 'block'}" data-act="save-sync">${t('save')}</button>
+      </div>`,
+  });
+  on(sh.scope, 'save-sync', async () => {
+    const syncUrl = sh.el.querySelector('[name=syncUrl]').value.trim();
+    const syncKey = sh.el.querySelector('[name=syncKey]').value.trim();
+    if (!/^https:\/\/.+\.firebaseio\.com\/?$/i.test(syncUrl) && !/^https:\/\/.+\.firebasedatabase\.app\/?$/i.test(syncUrl)) {
+      if (!/^https:\/\/.+/i.test(syncUrl) || !syncKey) return toast(t('sync_invalid'), 'err');
+    }
+    if (!syncKey) return toast(t('sync_invalid'), 'err');
+    sh.close();
+    const ok = await connectSync(syncUrl, syncKey);
+    toast(ok ? t('sync_saved') : t('sync_offline'), ok ? 'ok' : '');
+    refresh();
+  });
+  on(sh.scope, 'disconnect', async () => {
+    await disconnectSync();
+    sh.close();
+    toast(t('sync_disconnected'));
+    refresh();
+  });
+}
 
 export default {
   title: () => t('settings_title'),
@@ -41,6 +93,26 @@ export default {
             <span>${s.pin ? t('pin_enabled') : t('pin_disabled')}</span>
             <button type="button" class="btn sm ${s.pin ? 'tonal' : 'primary'}" data-act="pin">${s.pin ? t('pin_off') : t('pin_on')}</button>
           </div>
+        </section>
+
+        <section class="card set-card">
+          <h3>${icon('refresh', 18)}${t('cloud_sync')}</h3>
+          <p class="muted">${t('sync_hint')}</p>
+          ${(() => {
+            const enabled = isSyncEnabled();
+            const [cls, lbl] = SYNC_CHIP[enabled ? syncStatus.state : 'off'] || SYNC_CHIP.off;
+            return html`
+              <div class="set-row">
+                <span>${enabled ? `${t('sync_key').split('(')[0].trim()}: ${s.syncKey}` : t('sync_disabled')}</span>
+                <span class="chip ${cls}">${t(lbl)}</span>
+              </div>
+              ${enabled ? html`
+                <div class="row-2 stack-sm">
+                  <button type="button" class="btn tonal" data-act="sync-now">${icon('refresh', 18)}${t('sync_now')}</button>
+                  <button type="button" class="btn tonal" data-act="sync-setup">${icon('edit', 18)}${t('edit')}</button>
+                </div>` : html`
+                <button type="button" class="btn primary block" data-act="sync-setup">${icon('refresh', 18)}${t('sync_setup')}</button>`}`;
+          })()}
         </section>
 
         <section class="card set-card">
@@ -88,6 +160,12 @@ export default {
 
     on(scope, 'lang', (el) => setLanguage(el.dataset.v));
     on(scope, 'theme', async (el) => { await setTheme(el.dataset.v); refresh(); });
+    on(scope, 'sync-setup', openSyncSheet);
+    on(scope, 'sync-now', async () => {
+      const ok = state.settings.syncDirty ? await pushNow() : await pullNow({ force: true });
+      toast(ok ? t('sync_done') : t('sync_offline'), ok ? 'ok' : 'err');
+      refresh();
+    });
     on(scope, 'pin', () => {
       if (state.settings.pin) openPinDisable({ onDone: refresh });
       else openPinSetup({ onDone: refresh });

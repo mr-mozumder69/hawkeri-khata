@@ -3,9 +3,10 @@
 import { init, state } from './db.js';
 import { t, setLang, greeting } from './i18n.js';
 import { html, str, icon, logo, pushScope, removeScope, on, applyTheme } from './ui.js';
-import { navigate, setRenderer, parseHash } from './router.js';
+import { navigate, setRenderer, parseHash, refresh } from './router.js';
 import { setNavRenderer } from './prefs.js';
 import { showLock, isLocked } from './lock.js';
+import { initSync } from './sync.js';
 import HomeView from './views/home.js';
 import IssueView from './views/issue.js';
 import { SettleListView, SettleView } from './views/settle.js';
@@ -130,6 +131,10 @@ async function boot() {
   $('app').hidden = false;
   $('boot')?.remove();
   renderRoute();
+  initSync((kind) => {
+    if (kind === 'data') refresh();
+    else if (kind === 'status' && location.hash === '#/settings') refresh();
+  });
   if (state.settings.pin) showLock();
 
   // Lock again after the app has been in the background for a while.

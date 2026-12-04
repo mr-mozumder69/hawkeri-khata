@@ -91,6 +91,9 @@ function memoryBackend() {
 }
 
 let backend = null;
+const changeListeners = new Set();
+export const onDataChange = (fn) => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
+const notifyChange = () => { for (const fn of changeListeners) fn(); };
 
 async function write(promise) {
   try {
@@ -153,6 +156,7 @@ export async function putProduct(product) {
   const i = state.products.findIndex((x) => x.id === product.id);
   if (i >= 0) state.products[i] = product; else state.products.push(product);
   await write(backend.put('products', product));
+  notifyChange();
   return product;
 }
 
@@ -162,6 +166,7 @@ export const productInUse = (productId) =>
 export async function deleteProduct(id) {
   state.products = state.products.filter((x) => x.id !== id);
   await write(backend.del('products', id));
+  notifyChange();
 }
 
 /* ---------------------------------------------------------------- stock in */
@@ -170,12 +175,14 @@ export async function putStockIn(rec) {
   const i = state.stockIn.findIndex((x) => x.id === rec.id);
   if (i >= 0) state.stockIn[i] = rec; else state.stockIn.push(rec);
   await write(backend.put('stockIn', rec));
+  notifyChange();
   return rec;
 }
 
 export async function deleteStockIn(id) {
   state.stockIn = state.stockIn.filter((x) => x.id !== id);
   await write(backend.del('stockIn', id));
+  notifyChange();
 }
 
 /* ----------------------------------------------------------------- hawkers */
@@ -184,6 +191,7 @@ export async function putHawker(hawker) {
   const i = state.hawkers.findIndex((x) => x.id === hawker.id);
   if (i >= 0) state.hawkers[i] = hawker; else state.hawkers.push(hawker);
   await write(backend.put('hawkers', hawker));
+  notifyChange();
   return hawker;
 }
 
@@ -193,6 +201,7 @@ export const hawkerInUse = (hawkerId) =>
 export async function deleteHawker(id) {
   state.hawkers = state.hawkers.filter((x) => x.id !== id);
   await write(backend.del('hawkers', id));
+  notifyChange();
 }
 
 /* ------------------------------------------------------------------ issues */
@@ -201,6 +210,7 @@ export async function putIssue(issue) {
   const i = state.issues.findIndex((x) => x.id === issue.id);
   if (i >= 0) state.issues[i] = issue; else state.issues.push(issue);
   await write(backend.put('issues', issue));
+  notifyChange();
   return issue;
 }
 
@@ -210,6 +220,7 @@ export async function deleteIssue(id) {
   state.payments = state.payments.filter((p) => p.issue_id !== id);
   await write(backend.del('issues', id));
   for (const p of linked) await write(backend.del('payments', p.id));
+  notifyChange();
 }
 
 /* ---------------------------------------------------------------- payments */
@@ -218,12 +229,14 @@ export async function putPayment(payment) {
   const i = state.payments.findIndex((x) => x.id === payment.id);
   if (i >= 0) state.payments[i] = payment; else state.payments.push(payment);
   await write(backend.put('payments', payment));
+  notifyChange();
   return payment;
 }
 
 export async function deletePayment(id) {
   state.payments = state.payments.filter((x) => x.id !== id);
   await write(backend.del('payments', id));
+  notifyChange();
 }
 
 /* ------------------------------------------------------- backup / restore */
@@ -289,6 +302,13 @@ export async function importAll(data) {
 
   await replaceAll(sanitize(data));
   await saveSettings({ seeded: true, demo: false, demoBanner: false });
+  notifyChange();
+}
+
+/** Apply a remote sync snapshot without triggering another push. */
+export async function applyRemoteSync(data) {
+  await replaceAll(sanitize(data));
+  await saveSettings({ seeded: true, demo: false, demoBanner: false });
 }
 
 async function replaceAll(data) {
@@ -305,9 +325,11 @@ async function replaceAll(data) {
 export async function clearData() {
   await replaceAll({ products: [], stockIn: [], hawkers: [], issues: [], payments: [] });
   await saveSettings({ seeded: true, demo: false, demoBanner: false });
+  notifyChange();
 }
 
 export async function loadDemo() {
   await replaceAll(buildDemo());
   await saveSettings({ seeded: true, demo: true, demoBanner: true });
+  notifyChange();
 }
