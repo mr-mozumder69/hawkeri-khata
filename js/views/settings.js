@@ -52,8 +52,8 @@ export default {
           </div>
           <input type="file" accept="application/json,.json" hidden data-change="file">
           <div class="set-row muted">
-            <span>${icon('refresh', 18)}${t('drive_backup')}</span>
-            <span class="chip">${t('coming_soon')}</span>
+            <span>${icon('share', 18)}${t('drive_backup')}</span>
+            <button type="button" class="btn sm tonal" data-act="share-backup">${icon('share', 16)}${t('share')}</button>
           </div>
         </section>
 
@@ -94,6 +94,22 @@ export default {
     });
     on(scope, 'export', () => {
       download(`hawkeri-khata-backup-${todayISO()}.json`, JSON.stringify(exportAll(), null, 2), 'application/json');
+      toast(t('backup_done'));
+    });
+    on(scope, 'share-backup', async () => {
+      const name = `hawkeri-khata-backup-${todayISO()}.json`;
+      const json = JSON.stringify(exportAll(), null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const f = new File([blob], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        try {
+          await navigator.share({ files: [f], title: t('app_name') });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      download(name, json, 'application/json');
       toast(t('backup_done'));
     });
     on(scope, 'import', () => file && file.click());

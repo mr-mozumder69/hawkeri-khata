@@ -162,7 +162,7 @@ export default {
                     <span class="prod-ico ${e.stock <= 0 ? 'out' : 'low'}">${icon('box', 20)}</span>
                     <span class="row-main">
                       <b>${pick(e.product)}</b>
-                      <small class="${e.stock <= 0 ? 'danger' : ''}">${t('only_left', { n: fmt(e.stock) })}</small>
+                      <small class="${e.stock <= 0 ? 'danger' : ''}">${t('only_left', { n: fmt(Math.max(0, e.stock)) })}</small>
                     </span>
                     <button type="button" class="btn sm tonal" data-act="stock-in" data-id="${e.product.id}">${t('stock_in')}</button>
                   </div>`)}
