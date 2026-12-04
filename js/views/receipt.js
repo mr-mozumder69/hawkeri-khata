@@ -4,7 +4,7 @@ import { state } from '../db.js';
 import { t, money, fmt, fmtDate, fmtDateTime, pick } from '../i18n.js';
 import { html, str, icon, avatar, on, notFound } from '../ui.js';
 import { navigate } from '../router.js';
-import { issueTotals, paymentsForIssue, previousDue, sum, num } from '../calc.js';
+import { issueTotals, paymentsForIssue, previousDue, pendingIssues, sum, num } from '../calc.js';
 import { product, hawker } from './common.js';
 import { takeFresh } from './settle.js';
 
@@ -48,6 +48,8 @@ export default {
     const prev = previousDue(state, issue);
     const left = prev + tt.net - paid;
     const cls = left > 0 ? 'due' : left < 0 ? 'adv' : 'clear';
+
+    const nextPending = pendingIssues(state)[0];
 
     return str(html`
       <div class="receipt">
@@ -99,7 +101,8 @@ export default {
         </section>
 
         <div class="receipt-actions">
-          <button type="button" class="btn primary block" data-act="share">${icon('share', 20)}${t('send_hawker')}</button>
+          ${nextPending ? html`<button type="button" class="btn primary block" data-act="next-hawker" data-id="${nextPending.id}">${icon('arrow-right', 20)}${t('next_hawker')}</button>` : ''}
+          <button type="button" class="btn ${nextPending ? 'tonal' : 'primary'} block" data-act="share">${icon('share', 20)}${t('send_hawker')}</button>
           <div class="row-2">
             <button type="button" class="btn tonal" data-act="ledger">${icon('list', 20)}${t('view_ledger')}</button>
             <button type="button" class="btn tonal" data-act="edit">${icon('edit', 20)}${t('edit_settlement')}</button>
@@ -111,6 +114,7 @@ export default {
 
   mount(root, params, scope) {
     const issue = state.issues.find((i) => i.id === params.id);
+    on(scope, 'next-hawker', (el) => navigate('/settle/' + el.dataset.id));
     on(scope, 'share', () => {
       if (!issue) return;
       const tt = issueTotals(issue);

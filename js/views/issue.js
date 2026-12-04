@@ -3,7 +3,7 @@
 import { state, uid, putIssue, deleteIssue } from '../db.js';
 import { t, money, fmt, digits, parseNum, pick } from '../i18n.js';
 import { html, str, raw, icon, avatar, on, toast, openSheet, notFound, confirmDialog } from '../ui.js';
-import { navigate } from '../router.js';
+import { navigate, refresh } from '../router.js';
 import { stockMap, validateIssue, num, sum, todayISO } from '../calc.js';
 import { product, hawker } from './common.js';
 import { openHawkerForm, openProductForm } from './forms.js';
@@ -69,6 +69,13 @@ function refreshTotals() {
   if (!qty || !val) return;
   qty.textContent = fmt(sum(form.items, (it) => it.qty_given));
   val.textContent = money(sum(form.items, (it) => num(it.qty_given) * num(it.price)));
+  if (form && !form.id) {
+    try {
+      localStorage.setItem('hk:draft:issue', JSON.stringify({
+        date: form.date, hawker_id: form.hawker_id, items: form.items, note: form.note,
+      }));
+    } catch { /* ignore */ }
+  }
 }
 
 function syncRow(i, fromInput = false) {
@@ -231,7 +238,9 @@ function openProductPicker() {
   draw();
 }
 
-async function save() {
+let savingIssue = false;
+async function save({ another = false } = {}) {
+  if (savingIssue) return;
   const errs = validateIssue(state, form, { excludeId: form.id });
   if (errs.length) {
     const e = errs[0];
@@ -245,26 +254,47 @@ async function save() {
     toast(msg, 'err');
     return;
   }
-  const issue = {
-    id: form.id || uid('iss'),
-    date: form.date,
-    hawker_id: form.hawker_id,
-    van_fare: 0,
-    other_expense: 0,
-    status: 'pending',
-    note: form.note || '',
-    created_at: form.created_at || Date.now(),
-    items: form.items.map((it) => ({
-      product_id: it.product_id,
-      qty_given: num(it.qty_given),
-      qty_returned: 0,
-      price: num(it.price),
-      cost: num(it.cost ?? product(it.product_id).cost_price),
-    })),
-  };
-  await putIssue(issue);
-  toast(form.id ? t('issue_updated') : t('issue_saved'));
-  navigate('/home');
+  savingIssue = true;
+  try {
+    const isEdit = Boolean(form.id);
+    const issue = {
+      id: form.id || uid('iss'),
+      date: form.date,
+      hawker_id: form.hawker_id,
+      van_fare: 0,
+      other_expense: 0,
+      status: 'pending',
+      note: form.note || '',
+      created_at: form.created_at || Date.now(),
+      items: form.items.map((it) => ({
+        product_id: it.product_id,
+        qty_given: num(it.qty_given),
+        qty_returned: 0,
+        price: num(it.price),
+        cost: num(it.cost ?? product(it.product_id).cost_price),
+      })),
+    };
+    await putIssue(issue);
+    if (!isEdit) {
+      try { localStorage.removeItem('hk:draft:issue'); } catch { /* ignore */ }
+    }
+    toast(isEdit ? t('issue_updated') : t('issue_saved'), 'ok', isEdit ? {} : {
+      actionLabel: t('undo'),
+      onAction: async () => {
+        await deleteIssue(issue.id);
+        toast(t('undone'));
+        refresh();
+      },
+    });
+    if (another && !isEdit) {
+      form = { id: null, date: todayISO(), hawker_id: '', items: [], note: '' };
+      refresh();
+    } else {
+      navigate('/home');
+    }
+  } finally {
+    savingIssue = false;
+  }
 }
 
 export default {
@@ -280,6 +310,20 @@ export default {
       location.hash = '#/settle/' + id;
       return null;
     }
+    let hasDraft = false;
+    let draft = null;
+    if (!existing && !hawkerId) {
+      try {
+        const raw = localStorage.getItem('hk:draft:issue');
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d && (d.hawker_id || (Array.isArray(d.items) && d.items.length))) {
+            draft = d;
+            hasDraft = true;
+          }
+        }
+      } catch { /* ignore */ }
+    }
     form = existing
       ? {
           id: existing.id,
@@ -291,15 +335,20 @@ export default {
         }
       : {
           id: null,
-          date: todayISO(),
-          hawker_id: state.hawkers.some((h) => h.id === hawkerId) ? hawkerId : '',
-          items: [],
-          note: '',
+          date: draft?.date || todayISO(),
+          hawker_id: state.hawkers.some((h) => h.id === (hawkerId || draft?.hawker_id)) ? (hawkerId || draft?.hawker_id) : '',
+          items: Array.isArray(draft?.items) ? draft.items : [],
+          note: draft?.note || '',
         };
     avail = stockMap(state, { excludeIssueId: form.id });
 
     return str(html`
       <div class="issue">
+        ${hasDraft ? html`
+          <div class="draft-bar">
+            <span>${t('draft_found')}</span>
+            <button type="button" class="btn sm tonal" data-act="discard-draft">${t('draft_discard')}</button>
+          </div>` : ''}
         <section class="card form-card">
           <div class="field-row">
             <label class="field">
@@ -331,6 +380,7 @@ export default {
             <small>${t('total')} · <span data-total-qty>০</span> ${t('piece')}</small>
             <b data-total-val>৳০</b>
           </div>
+          ${!form.id ? html`<button type="button" class="btn tonal sm" data-act="save-another">${t('issue_another')}</button>` : ''}
           <button type="button" class="btn primary" data-act="save">${icon('check', 20)}${form.id ? t('update') : t('save')}</button>
         </section>
       </div>`);
@@ -356,7 +406,13 @@ export default {
     });
     on(scope, 'qty', (el) => { form.items[+el.dataset.i].qty_given = parseNum(el.value); syncRow(+el.dataset.i, true); });
     on(scope, 'price', (el) => { form.items[+el.dataset.i].price = parseNum(el.value); syncRow(+el.dataset.i, true); });
-    on(scope, 'save', save);
+    on(scope, 'save', () => save({ another: false }));
+    on(scope, 'save-another', () => save({ another: true }));
+    on(scope, 'discard-draft', () => {
+      try { localStorage.removeItem('hk:draft:issue'); } catch { /* ignore */ }
+      form = { id: null, date: todayISO(), hawker_id: '', items: [], note: '' };
+      refresh();
+    });
     on(scope, 'go-home', () => navigate('/home'));
     on(scope, 'delete', async () => {
       const ok = await confirmDialog({ title: t('delete_issue'), text: t('delete_issue_confirm'), yes: t('delete') });

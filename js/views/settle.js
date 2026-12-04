@@ -101,7 +101,10 @@ function refresh() {
     const ret = S.returns[i];
     const ok = Number.isInteger(ret) && ret >= 0 && ret <= given;
     row.classList.toggle('invalid', !ok);
-    row.querySelector('[data-sold]').textContent = ok ? fmt(given - ret) : '—';
+    const soldInp = row.querySelector('[data-input="sold"]');
+    if (soldInp && document.activeElement !== soldInp) soldInp.value = ok ? digits(given - ret) : '';
+    const retInp = row.querySelector('[data-input="ret"]');
+    if (retInp && document.activeElement !== retInp) retInp.value = ok ? digits(ret) : '';
     row.querySelector('[data-amt]').textContent = ok ? money((given - ret) * num(it.price)) : '';
   });
   q('[data-sales]').textContent = money(c.soldValue);
@@ -114,6 +117,18 @@ function refresh() {
   q('[data-bar-left]').textContent = money(Math.abs(c.left));
   q('[data-bar-left]').className = leftClass(c.left);
   q('[data-warn]').hidden = !(c.left < 0);
+  document.querySelectorAll('[data-act="pay-mode"]').forEach((b) => {
+    const m = b.dataset.m;
+    const onMode = (m === 'due' && S.paid === 0)
+      || (m === 'full' && S.paid > 0 && S.paid >= Math.max(0, c.total))
+      || (m === 'part' && S.paid > 0 && S.paid < Math.max(0, c.total));
+    b.classList.toggle('on', onMode);
+  });
+  try {
+    localStorage.setItem(`hk:draft:settle:${S.issue.id}`, JSON.stringify({
+      returns: S.returns, van: S.van, other: S.other, paid: S.paid, note: S.note,
+    }));
+  } catch { /* ignore storage quota */ }
 }
 
 function setPaid(value) {
@@ -130,7 +145,9 @@ function setReturn(i, value, fromInput = false) {
   refresh();
 }
 
+let savingSettle = false;
 async function save() {
+  if (savingSettle) return;
   const errs = validateSettlement(S.issue, S);
   if (errs.length) {
     const e = errs[0];
@@ -138,26 +155,32 @@ async function save() {
     toast(e.code === 'return' ? t('err_return', { name, n: fmt(e.n) }) : t('err_amount'), 'err');
     return;
   }
-  const updated = {
-    ...S.issue,
-    items: S.issue.items.map((it, i) => ({ ...it, qty_returned: S.returns[i] })),
-    van_fare: S.van,
-    other_expense: S.other,
-    status: 'settled',
-    settled_at: S.issue.settled_at || Date.now(),
-    note: S.note.trim(),
-  };
-  await putIssue(updated);
-  for (const p of paymentsForIssue(state, updated.id)) await deletePayment(p.id);
-  if (S.paid > 0) {
-    await putPayment({
-      id: uid('pay'), hawker_id: updated.hawker_id, date: updated.date, amount: S.paid,
-      issue_id: updated.id, note: '', created_at: Date.now(),
-    });
+  savingSettle = true;
+  try {
+    const updated = {
+      ...S.issue,
+      items: S.issue.items.map((it, i) => ({ ...it, qty_returned: S.returns[i] })),
+      van_fare: S.van,
+      other_expense: S.other,
+      status: 'settled',
+      settled_at: S.issue.settled_at || Date.now(),
+      note: S.note.trim(),
+    };
+    await putIssue(updated);
+    for (const p of paymentsForIssue(state, updated.id)) await deletePayment(p.id);
+    if (S.paid > 0) {
+      await putPayment({
+        id: uid('pay'), hawker_id: updated.hawker_id, date: updated.date, amount: S.paid,
+        issue_id: updated.id, note: '', created_at: Date.now(),
+      });
+    }
+    try { localStorage.removeItem(`hk:draft:settle:${updated.id}`); } catch { /* ignore */ }
+    markFresh(updated.id);
+    toast(t('settlement_saved'));
+    navigate('/receipt/' + updated.id);
+  } finally {
+    savingSettle = false;
   }
-  markFresh(updated.id);
-  toast(t('settlement_saved'));
-  navigate('/receipt/' + updated.id);
 }
 
 export const SettleView = {
@@ -172,19 +195,38 @@ export const SettleView = {
     const settled = issue.status === 'settled';
     const h = hawker(issue.hawker_id);
     const givenQty = sum(issue.items, (it) => it.qty_given);
+    let hasDraft = false;
+    let draft = null;
+    try {
+      const raw = localStorage.getItem(`hk:draft:settle:${id}`);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && Array.isArray(d.returns) && d.returns.length === issue.items.length) {
+          draft = d;
+          hasDraft = true;
+        }
+      }
+    } catch { /* ignore */ }
+
     S = {
       issue,
-      returns: issue.items.map((it) => num(it.qty_returned)),
-      van: settled ? num(issue.van_fare) : lastVanFare(state, issue.hawker_id, issue.id),
-      other: num(issue.other_expense),
-      paid: settled ? sum(paymentsForIssue(state, issue.id), (p) => p.amount) : null,
-      paidTouched: settled,
-      note: issue.note || '',
+      returns: draft ? draft.returns.map((x) => num(x)) : issue.items.map((it) => num(it.qty_returned)),
+      van: draft ? num(draft.van) : (settled ? num(issue.van_fare) : lastVanFare(state, issue.hawker_id, issue.id)),
+      other: draft ? num(draft.other) : num(issue.other_expense),
+      paid: draft ? num(draft.paid) : (settled ? sum(paymentsForIssue(state, issue.id), (p) => p.amount) : 0),
+      paidTouched: settled || Boolean(draft),
+      note: draft ? String(draft.note || '') : (issue.note || ''),
       prev: previousDue(state, issue),
+      hasDraft,
     };
 
     return str(html`
       <div class="settle">
+        ${S.hasDraft ? html`
+          <div class="draft-bar">
+            <span>${t('draft_found')}</span>
+            <button type="button" class="btn sm tonal" data-act="discard-draft">${t('draft_discard')}</button>
+          </div>` : ''}
         <section class="card who">
           ${avatar(pick(h), 'lg')}
           <span class="who-main">
@@ -210,12 +252,11 @@ export const SettleView = {
                   <small>${money(it.price)} ${t('price_per')}</small>
                 </div>
                 <div class="s-given"><small>${t('col_given')}</small><b>${fmt(it.qty_given)}</b></div>
-                <div class="stepper sm">
-                  <button type="button" data-act="rdec" data-i="${i}" aria-label="−">${icon('minus', 16)}</button>
-                  <input type="text" inputmode="numeric" value="${digits(S.returns[i])}" data-input="ret" data-i="${i}" aria-label="${t('col_return')}">
-                  <button type="button" data-act="rinc" data-i="${i}" aria-label="+">${icon('plus', 16)}</button>
+                <div class="s-dual">
+                  <label>${t('col_sold')}<input type="text" inputmode="numeric" value="${digits(Math.max(0, num(it.qty_given) - S.returns[i]))}" data-input="sold" data-i="${i}" aria-label="${t('col_sold')}"></label>
+                  <label>${t('col_return')}<input type="text" inputmode="numeric" value="${digits(S.returns[i])}" data-input="ret" data-i="${i}" aria-label="${t('col_return')}"></label>
                 </div>
-                <div class="s-sold"><small>${t('col_sold')}</small><b data-sold>০</b><em data-amt></em></div>
+                <div class="s-sold"><em data-amt></em></div>
               </div>`)}
           </div>
         </section>
@@ -233,10 +274,14 @@ export const SettleView = {
           <div class="cl strong"><span>${t('today_receivable')}</span><b data-net>৳০</b></div>
           <div class="cl"><span>${t('prev_due')}</span><b data-prev>${money(S.prev)}</b></div>
           <div class="cl total"><span>${t('total_receivable')}</span><b data-total>৳০</b></div>
+          <div class="pay-modes">
+            <button type="button" class="pay-mode" data-act="pay-mode" data-m="full">${t('pay_full')}</button>
+            <button type="button" class="pay-mode" data-act="pay-mode" data-m="part">${t('pay_part')}</button>
+            <button type="button" class="pay-mode" data-act="pay-mode" data-m="due">${t('pay_due')}</button>
+          </div>
           <label class="cl input paid">
             <span class="cl-label">${icon('banknote', 18)}${t('paid')}</span>
             <span class="money-in"><i>৳</i><input type="text" inputmode="decimal" value="${digits(S.paid ?? 0)}" data-input="paid" aria-label="${t('paid')}"></span>
-            <button type="button" class="chip-btn" data-act="full">${t('full')}</button>
           </label>
           <div class="cl result"><span data-left-label>${t('due_left')}</span><b data-left>৳০</b></div>
           <p class="warn" data-warn hidden>${icon('info', 16)}${t('overpaid_warn')}</p>
@@ -272,6 +317,24 @@ export const SettleView = {
       setReturn(i, Math.max(0, Math.ceil(S.returns[i] || 0) - 1));
     });
     on(scope, 'ret', (el) => setReturn(+el.dataset.i, parseNum(el.value), true));
+    on(scope, 'sold', (el) => {
+      const i = +el.dataset.i;
+      const given = num(S.issue.items[i].qty_given);
+      const s = Math.max(0, Math.min(given, Math.floor(parseNum(el.value))));
+      setReturn(i, given - s);
+    });
+    on(scope, 'pay-mode', (el) => {
+      const m = el.dataset.m;
+      S.paidTouched = true;
+      if (m === 'full') setPaid(Math.max(0, calc().total));
+      else if (m === 'due') setPaid(0);
+      else document.querySelector('[data-input="paid"]')?.focus();
+      refresh();
+    });
+    on(scope, 'discard-draft', () => {
+      try { localStorage.removeItem(`hk:draft:settle:${S.issue.id}`); } catch { /* ignore */ }
+      location.reload();
+    });
     on(scope, 'all-sold', () => S.issue.items.forEach((_, i) => setReturn(i, 0)));
     on(scope, 'all-return', () => S.issue.items.forEach((it, i) => setReturn(i, num(it.qty_given))));
 

@@ -3,7 +3,7 @@
 // Strategy: network first, cache fallback. Online you always get the latest version;
 // offline the last cached copy is served. Bump CACHE when the file list changes.
 
-const CACHE = 'hawkeri-khata-v11';
+const CACHE = 'hawkeri-khata-v12';
 
 const ASSETS = [
   './',

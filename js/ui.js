@@ -66,19 +66,27 @@ document.addEventListener('submit', (e) => {
 
 /* ------------------------------------------------------------------ toast */
 
-export function toast(message, type = 'ok') {
+export function toast(message, type = 'ok', opts = {}) {
   const root = document.getElementById('toast-root');
   if (!root) return;
   const el = document.createElement('div');
   el.className = `toast ${type}`;
   el.setAttribute('role', type === 'err' ? 'alert' : 'status');
-  el.innerHTML = str(html`${icon(type === 'err' ? 'alert' : 'check', 18)}<span>${message}</span>`);
-  root.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('show'));
-  setTimeout(() => {
+  el.innerHTML = str(html`${icon(type === 'err' ? 'alert' : 'check', 18)}<span>${message}</span>${opts.actionLabel ? html`<button type="button" class="toast-act">${opts.actionLabel}</button>` : ''}`);
+  const dismiss = () => {
     el.classList.remove('show');
     setTimeout(() => el.remove(), 320);
-  }, type === 'err' ? 3600 : 2600);
+  };
+  if (opts.actionLabel && typeof opts.onAction === 'function') {
+    el.querySelector('.toast-act')?.addEventListener('click', async () => {
+      dismiss();
+      await opts.onAction();
+    });
+  }
+  root.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  const duration = opts.ms || (opts.actionLabel ? 5000 : type === 'err' ? 3600 : 2600);
+  setTimeout(dismiss, duration);
 }
 
 /* ----------------------------------------------------------- bottom sheet */
