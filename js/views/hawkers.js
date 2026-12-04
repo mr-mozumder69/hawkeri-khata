@@ -189,7 +189,7 @@ export const LedgerView = {
         ${inHandProds.length ? html`
           <div class="section-head">
             <h2>${t('daily_sale')}</h2>
-            <span class="chip amber">${t('pcs_in_hand', { n: fmt(totalInHand) })}</span>
+            <span class="chip amber">${t('quick_tag')} · ${t('pcs_in_hand', { n: fmt(totalInHand) })}</span>
           </div>
           <section class="card hs-card" data-sale-box>
             <div class="hs-list">
@@ -220,6 +220,19 @@ export const LedgerView = {
                 <input class="input" type="text" inputmode="numeric" value="${digits(0)}" data-input="sale-paid">
               </label>
             </div>
+            <details class="more-box">
+              <summary>${t('more_options')}</summary>
+              <div class="row-2 hs-extra">
+                <label class="field">
+                  <span class="field-label">${t('other_expense')}</span>
+                  <input class="input" type="text" inputmode="numeric" value="${digits(0)}" data-input="sale-other">
+                </label>
+                <label class="field">
+                  <span class="field-label">${t('f_note')}</span>
+                  <input class="input" type="text" value="" data-input="sale-note" placeholder="…">
+                </label>
+              </div>
+            </details>
             <div class="hs-foot">
               <div>
                 <small>${t('today_receivable')}</small>
@@ -290,11 +303,13 @@ export const LedgerView = {
         if (valid) totalVal += q * price;
       });
       const van = Math.max(0, parseNum(box.querySelector('[data-input="sale-van"]')?.value));
+      const other = Math.max(0, parseNum(box.querySelector('[data-input="sale-other"]')?.value));
       const totalEl = box.querySelector('[data-sale-total]');
-      if (totalEl) totalEl.textContent = money(Math.max(0, totalVal - van));
+      if (totalEl) totalEl.textContent = money(Math.max(0, totalVal - van - other));
     };
 
     on(scope, 'sale-step', (el) => {
+      navigator.vibrate?.(10);
       const row = el.closest('.hs-row');
       const inp = row.querySelector('[data-input="sale-qty"]');
       const max = num(row.dataset.max);
@@ -305,6 +320,7 @@ export const LedgerView = {
     });
     on(scope, 'sale-qty', () => updateSaleUI());
     on(scope, 'sale-van', () => updateSaleUI());
+    on(scope, 'sale-other', () => updateSaleUI());
     let savingSale = false;
     on(scope, 'save-sale', async () => {
       if (savingSale) return;
@@ -315,8 +331,10 @@ export const LedgerView = {
         salesMap[row.dataset.pid] = Math.floor(parseNum(row.querySelector('[data-input="sale-qty"]').value));
       });
       const van = Math.max(0, parseNum(box.querySelector('[data-input="sale-van"]')?.value));
+      const other = Math.max(0, parseNum(box.querySelector('[data-input="sale-other"]')?.value));
       const paid = Math.max(0, parseNum(box.querySelector('[data-input="sale-paid"]')?.value));
-      const plan = buildHawkerSalePlan(state, id, salesMap, { date: todayISO(), van });
+      const note = (box.querySelector('[data-input="sale-note"]')?.value || '').trim();
+      const plan = buildHawkerSalePlan(state, id, salesMap, { date: todayISO(), van, other, note });
       if (plan.errors.length) {
         const e = plan.errors[0];
         if (e.code === 'empty') return toast(t('err_sale_empty'), 'err');
@@ -324,31 +342,51 @@ export const LedgerView = {
         return toast(t('err_sale_max', { name: p ? pick(p) : '', n: fmt(e.max) }), 'err');
       }
       savingSale = true;
+      const saveBtn = box.querySelector('[data-act="save-sale"]');
+      if (saveBtn) saveBtn.disabled = true;
       try {
+        const prevPending = state.issues.filter((iss) => plan.removePendingIds.includes(iss.id)).map((iss) => JSON.parse(JSON.stringify(iss)));
         for (const oldId of plan.removePendingIds) await deleteIssue(oldId);
         const now = Date.now();
         const settledId = uid('iss');
         await putIssue({ id: settledId, created_at: now, settled_at: now, ...plan.settledIssue });
-        if (plan.remainingItems.length) {
+        const createdCarryIds = [];
+        for (let idx = 0; idx < (plan.remainingIssues || []).length; idx++) {
+          const ri = plan.remainingIssues[idx];
+          const carryId = uid('iss');
+          createdCarryIds.push(carryId);
           await putIssue({
-            id: uid('iss'),
-            date: plan.pendingDate,
+            id: carryId,
+            date: ri.date,
             hawker_id: id,
-            van_fare: 0,
-            other_expense: 0,
+            van_fare: ri.van_fare || 0,
+            other_expense: ri.other_expense || 0,
             status: 'pending',
-            note: plan.pendingNote || '',
-            created_at: now + 1,
-            items: plan.remainingItems,
+            note: ri.note || '',
+            created_at: now + 1 + idx,
+            items: ri.items,
           });
         }
+        let payId = null;
         if (paid > 0) {
-          await putPayment({ id: uid('pay'), hawker_id: id, date: todayISO(), amount: paid, issue_id: settledId, note: '', created_at: now + 2 });
+          payId = uid('pay');
+          await putPayment({ id: payId, hawker_id: id, date: todayISO(), amount: paid, issue_id: settledId, note: '', created_at: now + 100 });
         }
-        toast(t('sale_saved'));
+        navigator.vibrate?.(10);
+        toast(t('sale_saved'), 'ok', {
+          actionLabel: t('undo'),
+          onAction: async () => {
+            await deleteIssue(settledId);
+            for (const cid of createdCarryIds) await deleteIssue(cid);
+            for (const oldIss of prevPending) await putIssue(oldIss);
+            toast(t('undone'));
+            refresh();
+          },
+        });
         refresh();
       } finally {
         savingSale = false;
+        if (saveBtn) saveBtn.disabled = false;
       }
     });
 

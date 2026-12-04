@@ -4,7 +4,7 @@ import { state, uid, putIssue, deleteIssue } from '../db.js';
 import { t, money, fmt, digits, parseNum, pick } from '../i18n.js';
 import { html, str, raw, icon, avatar, on, toast, openSheet, notFound, confirmDialog } from '../ui.js';
 import { navigate, refresh } from '../router.js';
-import { stockMap, validateIssue, num, sum, todayISO } from '../calc.js';
+import { stockMap, hawkerProducts, validateIssue, num, sum, todayISO, addDays } from '../calc.js';
 import { product, hawker } from './common.js';
 import { openHawkerForm, openProductForm } from './forms.js';
 
@@ -12,6 +12,37 @@ let form = null;
 let avail = null; // productId → pieces this form may still hand out
 
 const available = (pid) => avail.get(pid)?.stock ?? 0;
+
+function hawkerHandMap() {
+  const m = new Map();
+  if (!form?.hawker_id) return m;
+  for (const p of hawkerProducts(state, form.hawker_id)) m.set(p.product_id, p.inHand);
+  return m;
+}
+
+function lastHawkerPrice(pid, fallback) {
+  if (!form?.hawker_id) return fallback;
+  const sorted = [...state.issues]
+    .filter((i) => i.hawker_id === form.hawker_id)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created_at || 0) - (a.created_at || 0));
+  for (const iss of sorted) {
+    const it = (iss.items || []).find((x) => x.product_id === pid);
+    if (it && num(it.price) > 0) return num(it.price);
+  }
+  return fallback;
+}
+
+function topQuickProducts() {
+  const cutoff = addDays(todayISO(), -30);
+  const counts = new Map();
+  for (const iss of state.issues) {
+    if ((iss.date || '') < cutoff) continue;
+    for (const it of iss.items || []) {
+      counts.set(it.product_id, (counts.get(it.product_id) || 0) + num(it.qty_given));
+    }
+  }
+  return [...state.products].sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0));
+}
 
 function hawkerFieldHTML() {
   const h = form.hawker_id ? hawker(form.hawker_id) : null;
@@ -32,17 +63,19 @@ function renderItems() {
       </div>`);
     return refreshTotals();
   }
+  const inHand = hawkerHandMap();
   box.innerHTML = str(html`${form.items.map((it, i) => {
     const p = product(it.product_id);
-    const a = available(it.product_id);
+    const a = Math.max(0, available(it.product_id));
     const q = num(it.qty_given);
+    const held = inHand.get(it.product_id) || 0;
     return html`
       <div class="item" data-i="${i}">
         <div class="item-top">
           <span class="prod-ico">${icon('box', 20)}</span>
           <span class="item-name">
             <b>${pick(p)}</b>
-            <small class="${q > a ? 'danger' : ''}" data-avail>${t('stock_avail', { n: fmt(a) })}</small>
+            <small class="${q > a ? 'warn-txt' : ''}" data-avail>${q > a ? t('stock_warn_give', { g: fmt(a), n: fmt(q) }) : t('stock_avail', { n: fmt(a) })}${held > 0 ? ` · ${t('hawker_holds', { n: fmt(held) })}` : ''}</small>
           </span>
           <button type="button" class="icon-btn sm" data-act="remove" data-i="${i}" aria-label="${t('delete')}">${icon('x', 18)}</button>
         </div>
@@ -51,6 +84,10 @@ function renderItems() {
             <button type="button" data-act="dec" data-i="${i}" aria-label="−">${icon('minus', 18)}</button>
             <input type="text" inputmode="numeric" value="${digits(q)}" data-input="qty" data-i="${i}" aria-label="${t('qty_label')}">
             <button type="button" data-act="inc" data-i="${i}" aria-label="+">${icon('plus', 18)}</button>
+          </div>
+          <div class="qty-fast">
+            <button type="button" class="chip-btn" data-act="inc-n" data-i="${i}" data-n="5">+${fmt(5)}</button>
+            <button type="button" class="chip-btn" data-act="inc-n" data-i="${i}" data-n="10">+${fmt(10)}</button>
           </div>
           <label class="price">
             <i>৳</i>
@@ -72,7 +109,7 @@ function refreshTotals() {
   if (form && !form.id) {
     try {
       localStorage.setItem('hk:draft:issue', JSON.stringify({
-        date: form.date, hawker_id: form.hawker_id, items: form.items, note: form.note,
+        ts: Date.now(), date: form.date, hawker_id: form.hawker_id, items: form.items, note: form.note,
       }));
     } catch { /* ignore */ }
   }
@@ -83,11 +120,12 @@ function syncRow(i, fromInput = false) {
   if (!row) return refreshTotals();
   const it = form.items[i];
   const q = num(it.qty_given);
-  const a = available(it.product_id);
+  const a = Math.max(0, available(it.product_id));
+  const held = hawkerHandMap().get(it.product_id) || 0;
   row.querySelector('[data-line]').textContent = money(q * num(it.price));
   const av = row.querySelector('[data-avail]');
-  av.textContent = t('stock_avail', { n: fmt(a) });
-  av.classList.toggle('danger', q > a);
+  av.textContent = `${q > a ? t('stock_warn_give', { g: fmt(a), n: fmt(q) }) : t('stock_avail', { n: fmt(a) })}${held > 0 ? ` · ${t('hawker_holds', { n: fmt(held) })}` : ''}`;
+  av.classList.toggle('warn-txt', q > a);
   if (!fromInput) row.querySelector('[data-input="qty"]').value = digits(q);
   refreshTotals();
 }
@@ -96,7 +134,7 @@ function addProduct(pid) {
   const p = product(pid);
   const it = form.items.find((x) => x.product_id === pid);
   if (it) it.qty_given = num(it.qty_given) + 1;
-  else form.items.push({ product_id: pid, qty_given: 1, qty_returned: 0, price: p.sell_price, cost: p.cost_price });
+  else form.items.push({ product_id: pid, qty_given: 1, qty_returned: 0, price: lastHawkerPrice(pid, p.sell_price), cost: p.cost_price });
   return true;
 }
 
@@ -255,6 +293,7 @@ async function save({ another = false } = {}) {
     return;
   }
   savingIssue = true;
+  document.querySelectorAll('[data-act="save"], [data-act="save-another"]').forEach((b) => { b.disabled = true; });
   try {
     const isEdit = Boolean(form.id);
     const issue = {
@@ -287,13 +326,15 @@ async function save({ another = false } = {}) {
       },
     });
     if (another && !isEdit) {
-      form = { id: null, date: todayISO(), hawker_id: '', items: [], note: '' };
+      const keepDate = form.date;
+      form = { id: null, date: keepDate, hawker_id: '', items: [], note: '' };
       refresh();
     } else {
       navigate('/home');
     }
   } finally {
     savingIssue = false;
+    document.querySelectorAll('[data-act="save"], [data-act="save-another"]').forEach((b) => { b.disabled = false; });
   }
 }
 
@@ -317,7 +358,8 @@ export default {
         const raw = localStorage.getItem('hk:draft:issue');
         if (raw) {
           const d = JSON.parse(raw);
-          if (d && (d.hawker_id || (Array.isArray(d.items) && d.items.length))) {
+          const fresh = !d?.ts || (Date.now() - d.ts < 86400000);
+          if (d && fresh && (d.hawker_id || (Array.isArray(d.items) && d.items.length))) {
             draft = d;
             hasDraft = true;
           }
@@ -360,20 +402,33 @@ export default {
               <button type="button" class="picker ${form.hawker_id ? 'filled' : ''}" data-act="pick-hawker" data-hawker>${hawkerFieldHTML()}</button>
             </div>
           </div>
+          <p class="warn-txt" data-date-warn ${form.date === todayISO() ? 'hidden' : ''}>${t('date_not_today')}</p>
         </section>
 
         <div class="items" id="issue-items"></div>
 
-        ${state.products.length ? html`
-          <div class="quick-chips">
-            <small class="muted">${t('quick_add_prod')}:</small>
-            <div class="chip-wrap">
-              ${state.products.map((p) => html`
-                <button type="button" class="chip-btn" data-act="quick-add" data-id="${p.id}">+ ${pick(p)}</button>`)}
-            </div>
-          </div>` : ''}
+        ${state.products.length ? (() => {
+          const sorted = topQuickProducts();
+          const top8 = sorted.slice(0, 8);
+          return html`
+            <div class="quick-chips">
+              <small class="muted">${t('quick_add_prod')}:</small>
+              <div class="chip-wrap">
+                ${top8.map((p) => html`<button type="button" class="chip-btn" data-act="quick-add" data-id="${p.id}">+ ${pick(p)}</button>`)}
+                ${sorted.length > 8 ? html`<button type="button" class="chip-btn" data-act="add-product">${t('more_btn')}</button>` : ''}
+              </div>
+            </div>`;
+        })() : ''}
 
         <button type="button" class="btn dashed block" data-act="add-product">${icon('plus', 20)}${t('add_product')}</button>
+
+        <details class="more-box card">
+          <summary>${t('more_options')}</summary>
+          <label class="field">
+            <span class="field-label">${t('f_note')}</span>
+            <input class="input" value="${form.note}" data-input="note" placeholder="…">
+          </label>
+        </details>
 
         <section class="sticky-bar">
           <div class="sb-info">
@@ -389,17 +444,31 @@ export default {
   mount(root, params, scope) {
     renderItems();
 
-    on(scope, 'date', (el) => { form.date = el.value; });
+    on(scope, 'date', (el) => {
+      form.date = el.value;
+      const w = root.querySelector('[data-date-warn]');
+      if (w) w.hidden = form.date === todayISO();
+      refreshTotals();
+    });
+    on(scope, 'note', (el) => { form.note = el.value; refreshTotals(); });
     on(scope, 'pick-hawker', openHawkerPicker);
-    on(scope, 'quick-add', (el) => { addProduct(el.dataset.id); renderItems(); });
+    on(scope, 'quick-add', (el) => { navigator.vibrate?.(10); addProduct(el.dataset.id); renderItems(); });
     on(scope, 'add-product', openProductPicker);
     on(scope, 'remove', (el) => { form.items.splice(+el.dataset.i, 1); renderItems(); });
     on(scope, 'inc', (el) => {
+      navigator.vibrate?.(10);
       const it = form.items[+el.dataset.i];
       it.qty_given = num(it.qty_given) + 1;
       syncRow(+el.dataset.i);
     });
+    on(scope, 'inc-n', (el) => {
+      navigator.vibrate?.(10);
+      const it = form.items[+el.dataset.i];
+      it.qty_given = num(it.qty_given) + num(el.dataset.n);
+      syncRow(+el.dataset.i);
+    });
     on(scope, 'dec', (el) => {
+      navigator.vibrate?.(10);
       const it = form.items[+el.dataset.i];
       it.qty_given = Math.max(1, num(it.qty_given) - 1);
       syncRow(+el.dataset.i);

@@ -40,8 +40,8 @@ export const SettleListView = {
           <div class="section-head"><h2>${relDay(date)}</h2><span class="muted">${fmtDate(date, 'medium')}</span></div>
           <div class="list">
             ${list.map((issue) => {
-              const tt = issueTotals(issue);
-              return html`
+      const tt = issueTotals(issue);
+      return html`
                 <button type="button" class="row" data-act="open" data-id="${issue.id}">
                   ${avatar(pick(hawker(issue.hawker_id)))}
                   <span class="row-main">
@@ -53,7 +53,7 @@ export const SettleListView = {
                     <span class="chip amber">${t('settle_now')}</span>
                   </span>
                 </button>`;
-            })}
+    })}
           </div>
         </section>`)}`);
   },
@@ -117,6 +117,10 @@ function refresh() {
   q('[data-bar-left]').textContent = money(Math.abs(c.left));
   q('[data-bar-left]').className = leftClass(c.left);
   q('[data-warn]').hidden = !(c.left < 0);
+  const eqEl = q('[data-eq]');
+  if (eqEl) {
+    eqEl.textContent = `${money(S.prev)} + ${money(c.net)} − ${money(S.paid)} = ${money(Math.abs(c.left))}${c.left < 0 ? ` (${t('advance')})` : ''}`;
+  }
   document.querySelectorAll('[data-act="pay-mode"]').forEach((b) => {
     const m = b.dataset.m;
     const onMode = (m === 'due' && S.paid === 0)
@@ -126,7 +130,7 @@ function refresh() {
   });
   try {
     localStorage.setItem(`hk:draft:settle:${S.issue.id}`, JSON.stringify({
-      returns: S.returns, van: S.van, other: S.other, paid: S.paid, note: S.note,
+      ts: Date.now(), returns: S.returns, van: S.van, other: S.other, paid: S.paid, note: S.note,
     }));
   } catch { /* ignore storage quota */ }
 }
@@ -155,7 +159,14 @@ async function save() {
     toast(e.code === 'return' ? t('err_return', { name, n: fmt(e.n) }) : t('err_amount'), 'err');
     return;
   }
+  const c = calc();
+  if (c.soldQty === 0) {
+    const ok = await confirmDialog({ title: t('all_return'), text: t('confirm_all_return'), yes: t('save') });
+    if (!ok) return;
+  }
   savingSettle = true;
+  const saveBtn = document.querySelector('[data-act="save"]');
+  if (saveBtn) saveBtn.disabled = true;
   try {
     const updated = {
       ...S.issue,
@@ -175,11 +186,13 @@ async function save() {
       });
     }
     try { localStorage.removeItem(`hk:draft:settle:${updated.id}`); } catch { /* ignore */ }
+    navigator.vibrate?.(10);
     markFresh(updated.id);
     toast(t('settlement_saved'));
     navigate('/receipt/' + updated.id);
   } finally {
     savingSettle = false;
+    if (saveBtn) saveBtn.disabled = false;
   }
 }
 
@@ -201,22 +214,26 @@ export const SettleView = {
       const raw = localStorage.getItem(`hk:draft:settle:${id}`);
       if (raw) {
         const d = JSON.parse(raw);
-        if (d && Array.isArray(d.returns) && d.returns.length === issue.items.length) {
+        const fresh = !d?.ts || (Date.now() - d.ts < 86400000);
+        if (d && fresh && Array.isArray(d.returns) && d.returns.length === issue.items.length) {
           draft = d;
           hasDraft = true;
         }
       }
     } catch { /* ignore */ }
 
+    const defaultVan = settled ? num(issue.van_fare) : lastVanFare(state, issue.hawker_id, issue.id);
+    const defaultPaid = settled ? sum(paymentsForIssue(state, issue.id), (p) => p.amount) : Math.max(0, previousDue(state, issue) + issueTotals({ ...issue, van_fare: defaultVan }).net);
     S = {
       issue,
       returns: draft ? draft.returns.map((x) => num(x)) : issue.items.map((it) => num(it.qty_returned)),
-      van: draft ? num(draft.van) : (settled ? num(issue.van_fare) : lastVanFare(state, issue.hawker_id, issue.id)),
+      van: draft ? num(draft.van) : defaultVan,
       other: draft ? num(draft.other) : num(issue.other_expense),
-      paid: draft ? num(draft.paid) : (settled ? sum(paymentsForIssue(state, issue.id), (p) => p.amount) : 0),
+      paid: draft ? num(draft.paid) : defaultPaid,
       paidTouched: settled || Boolean(draft),
       note: draft ? String(draft.note || '') : (issue.note || ''),
       prev: previousDue(state, issue),
+      lastVan: lastVanFare(state, issue.hawker_id, issue.id),
       hasDraft,
     };
 
@@ -227,6 +244,7 @@ export const SettleView = {
             <span>${t('draft_found')}</span>
             <button type="button" class="btn sm tonal" data-act="discard-draft">${t('draft_discard')}</button>
           </div>` : ''}
+        <div class="eq-bar" data-eq></div>
         <section class="card who">
           ${avatar(pick(h), 'lg')}
           <span class="who-main">
@@ -238,9 +256,10 @@ export const SettleView = {
 
         <section class="card items-card">
           <div class="items-head">
-            <h3>${t('col_return')}</h3>
+            <h3>${t('col_return')} <small class="muted">(${t('full_settle_tag')})</small></h3>
             <div class="chips">
               <button type="button" class="chip-btn" data-act="all-sold">${t('all_sold')}</button>
+              <button type="button" class="chip-btn" data-act="half-sold">${t('half_sold')}</button>
               <button type="button" class="chip-btn" data-act="all-return">${t('all_return')}</button>
             </div>
           </div>
@@ -267,6 +286,10 @@ export const SettleView = {
             <span class="cl-label">${icon('truck', 18)}${t('van_fare')}</span>
             <span class="money-in"><i>৳</i><input type="text" inputmode="decimal" value="${digits(S.van)}" data-input="van" aria-label="${t('van_fare')}"></span>
           </label>
+          <div class="van-chips">
+            ${[...new Set([0, 50, 100, 200, S.lastVan].filter((v) => v >= 0))].map((v) => html`
+              <button type="button" class="chip-btn" data-act="van-chip" data-v="${v}">${v === 0 ? fmt(0) : money(v)}</button>`)}
+          </div>
           <label class="cl input">
             <span class="cl-label">${icon('receipt', 18)}${t('other_expense')}</span>
             <span class="money-in"><i>৳</i><input type="text" inputmode="decimal" value="${digits(S.other)}" data-input="other" aria-label="${t('other_expense')}"></span>
@@ -335,8 +358,17 @@ export const SettleView = {
       try { localStorage.removeItem(`hk:draft:settle:${S.issue.id}`); } catch { /* ignore */ }
       location.reload();
     });
-    on(scope, 'all-sold', () => S.issue.items.forEach((_, i) => setReturn(i, 0)));
-    on(scope, 'all-return', () => S.issue.items.forEach((it, i) => setReturn(i, num(it.qty_given))));
+    on(scope, 'all-sold', () => { navigator.vibrate?.(10); S.issue.items.forEach((_, i) => setReturn(i, 0)); });
+    on(scope, 'half-sold', () => { navigator.vibrate?.(10); S.issue.items.forEach((it, i) => setReturn(i, Math.floor(num(it.qty_given) / 2))); });
+    on(scope, 'all-return', () => { navigator.vibrate?.(10); S.issue.items.forEach((it, i) => setReturn(i, num(it.qty_given))); });
+    on(scope, 'van-chip', (el) => {
+      navigator.vibrate?.(10);
+      S.van = num(el.dataset.v);
+      const inp = document.querySelector('[data-input="van"]');
+      if (inp) inp.value = digits(S.van);
+      if (!S.paidTouched) setPaid(Math.max(0, calc().total));
+      refresh();
+    });
 
     const expense = (key, el) => {
       S[key] = Math.max(0, parseNum(el.value));

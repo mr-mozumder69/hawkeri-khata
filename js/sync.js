@@ -26,7 +26,9 @@ const getDeviceId = async () => {
 export const isValidFirebaseUrl = (url) => {
   try {
     const u = new URL(String(url || '').trim());
-    return u.protocol === 'https:' && (u.hostname.endsWith('.firebaseio.com') || u.hostname.endsWith('.firebasedatabase.app'));
+    const pathOk = u.pathname === '' || u.pathname === '/';
+    return u.protocol === 'https:' && pathOk && !u.search && !u.hash
+      && (u.hostname.endsWith('.firebaseio.com') || u.hostname.endsWith('.firebasedatabase.app'));
   } catch {
     return false;
   }
@@ -50,7 +52,7 @@ function setStatus(st, err = '') {
 const recTs = (r) => Number(r?.updated_at || r?.settled_at || r?.created_at || 0);
 
 /** Merge local and remote snapshots record-by-record by id + tombstones. */
-function mergeSnapshots(local, remote) {
+export function mergeSnapshots(local, remote) {
   const tombstones = { ...(local.tombstones || {}), ...(remote.tombstones || {}) };
   for (const id of Object.keys(tombstones)) {
     tombstones[id] = Math.max(Number(local.tombstones?.[id] || 0), Number(remote.tombstones?.[id] || 0));

@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   issueTotals, stockMap, hawkerDue, hawkerLedger, hawkerProducts, buildHawkerSalePlan, previousDue, buildReport, lastNDays,
   validateIssue, validateSettlement, rangeFor, addDays, lowStockList, lastVanFare, totalDue,
 } from '../js/calc.js';
+import { isValidFirebaseUrl, mergeSnapshots } from '../js/sync.js';
+import { D } from '../js/i18n.js';
 
 const iso = (n) => addDays('2026-12-04', n);
 
@@ -239,4 +243,66 @@ test('buildHawkerSalePlan: 100 in hand, sell 10 -> 90 stay with hawker, original
   assert.equal(hawkerDue(db, 'h1'), 2450);
   const hp = hawkerProducts(db, 'h1')[0];
   assert.deepEqual({ given: hp.given, sold: hp.sold, returned: hp.returned, inHand: hp.inHand }, { given: 100, sold: 10, returned: 0, inHand: 90 });
+});
+
+test('A1: buildHawkerSalePlan preserves per-source remainingIssues dates and notes', () => {
+  const db = shop();
+  db.issues.push(
+    { id: 'i1', date: iso(-2), hawker_id: 'h1', status: 'pending', van_fare: 10, other_expense: 5, note: 'প্রথম চালান',
+      items: [{ product_id: 'p1', qty_given: 10, qty_returned: 0, price: 250, cost: 180 }] },
+    { id: 'i2', date: iso(-1), hawker_id: 'h1', status: 'pending', van_fare: 0, other_expense: 0, note: 'দ্বিতীয় চালান',
+      items: [{ product_id: 'p1', qty_given: 20, qty_returned: 0, price: 250, cost: 180 }] },
+  );
+  const plan = buildHawkerSalePlan(db, 'h1', { p1: 12 }, { date: iso(0) });
+  assert.equal(plan.errors.length, 0);
+  // i1 (10) fully sold -> only i2 remains with 18 pcs and keeps iso(-1) and its note
+  assert.equal(plan.remainingIssues.length, 1);
+  assert.equal(plan.remainingIssues[0].sourceId, 'i2');
+  assert.equal(plan.remainingIssues[0].date, iso(-1));
+  assert.equal(plan.remainingIssues[0].note, 'দ্বিতীয় চালান');
+  assert.equal(plan.remainingIssues[0].items[0].qty_given, 18);
+});
+
+test('A2: mergeSnapshots combines concurrent offline edits and respects tombstones', () => {
+  const local = {
+    products: [{ id: 'p1', name: 'A', updated_at: 100 }],
+    stockIn: [], hawkers: [], issues: [{ id: 'iss_a', hawker_id: 'h1', updated_at: 200, items: [] }], payments: [],
+    tombstones: { p_del: 300 },
+  };
+  const remote = {
+    products: [{ id: 'p1', name: 'A2', updated_at: 150 }, { id: 'p_del', name: 'Del', updated_at: 100 }],
+    stockIn: [], hawkers: [], issues: [{ id: 'iss_b', hawker_id: 'h2', updated_at: 250, items: [] }], payments: [],
+    tombstones: {},
+  };
+  const merged = mergeSnapshots(local, remote);
+  assert.equal(merged.products.length, 1);
+  assert.equal(merged.products[0].name, 'A2'); // newer remote wins, p_del removed by tombstone
+  assert.deepEqual(merged.issues.map((x) => x.id).sort(), ['iss_a', 'iss_b']); // both offline edits kept
+});
+
+test('A5: isValidFirebaseUrl accepts only Firebase RTDB origins and rejects others', () => {
+  assert.equal(isValidFirebaseUrl('https://my-shop-default-rtdb.firebaseio.com'), true);
+  assert.equal(isValidFirebaseUrl('https://my-shop-rtdb.asia-southeast1.firebasedatabase.app/'), true);
+  assert.equal(isValidFirebaseUrl('https://example.com'), false);
+  assert.equal(isValidFirebaseUrl('http://my-shop.firebaseio.com'), false);
+  assert.equal(isValidFirebaseUrl('https://my-shop.firebaseio.com/subpath'), false);
+});
+
+test('A8: every t() literal key in js/ exists in both D.bn and D.en', () => {
+  const keys = new Set();
+  const walk = (dir) => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.name.endsWith('.js')) {
+        const src = readFileSync(full, 'utf8');
+        for (const m of src.matchAll(/\bt\(\s*'([a-z0-9_]+)'\s*[,)]/g)) keys.add(m[1]);
+      }
+    }
+  };
+  walk(new URL('../js', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  for (const k of keys) {
+    assert.ok(k in D.bn, `Missing bn key: ${k}`);
+    assert.ok(k in D.en, `Missing en key: ${k}`);
+  }
 });

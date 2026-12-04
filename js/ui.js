@@ -38,31 +38,33 @@ function findHandler(name) {
   return null;
 }
 
-document.addEventListener('click', (e) => {
-  const el = e.target.closest?.('[data-act]');
-  if (!el || el.disabled) return;
-  const h = findHandler(el.dataset.act);
-  if (h) { e.preventDefault(); h(el, e); }
-});
-document.addEventListener('input', (e) => {
-  const el = e.target.closest?.('[data-input]');
-  if (!el) return;
-  const h = findHandler(el.dataset.input);
-  if (h) h(el, e);
-});
-document.addEventListener('change', (e) => {
-  const el = e.target.closest?.('[data-change]');
-  if (!el) return;
-  const h = findHandler(el.dataset.change);
-  if (h) h(el, e);
-});
-document.addEventListener('submit', (e) => {
-  const el = e.target.closest?.('[data-submit]');
-  if (!el) return;
-  e.preventDefault();
-  const h = findHandler(el.dataset.submit);
-  if (h) h(el, e);
-});
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest?.('[data-act]');
+    if (!el || el.disabled) return;
+    const h = findHandler(el.dataset.act);
+    if (h) { e.preventDefault(); h(el, e); }
+  });
+  document.addEventListener('input', (e) => {
+    const el = e.target.closest?.('[data-input]');
+    if (!el) return;
+    const h = findHandler(el.dataset.input);
+    if (h) h(el, e);
+  });
+  document.addEventListener('change', (e) => {
+    const el = e.target.closest?.('[data-change]');
+    if (!el) return;
+    const h = findHandler(el.dataset.change);
+    if (h) h(el, e);
+  });
+  document.addEventListener('submit', (e) => {
+    const el = e.target.closest?.('[data-submit]');
+    if (!el) return;
+    e.preventDefault();
+    const h = findHandler(el.dataset.submit);
+    if (h) h(el, e);
+  });
+}
 
 /* ------------------------------------------------------------------ toast */
 
@@ -93,9 +95,11 @@ export function toast(message, type = 'ok', opts = {}) {
 
 const sheets = [];
 
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && sheets.length) sheets[sheets.length - 1].close();
-});
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sheets.length) sheets[sheets.length - 1].close();
+  });
+}
 
 /**
  * Open a bottom sheet (a centred dialog on wide screens).
@@ -178,7 +182,9 @@ export function applyTheme(theme = themePref) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = dark ? '#0A1110' : '#0E7C6B';
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
+if (typeof matchMedia !== 'undefined') {
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
+}
 
 /* ------------------------------------------------------------- UI pieces */
 

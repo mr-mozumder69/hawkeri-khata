@@ -47,7 +47,7 @@ function openSyncSheet() {
   on(sh.scope, 'save-sync', async () => {
     const syncUrl = sh.el.querySelector('[name=syncUrl]').value.trim();
     const syncKey = sh.el.querySelector('[name=syncKey]').value.trim();
-    if (!isValidFirebaseUrl(syncUrl) || !syncKey) return toast(t('sync_invalid'), 'err');
+    if (!isValidFirebaseUrl(syncUrl) || syncKey.length < 12) return toast(t('sync_invalid'), 'err');
     if (!enabled && !s.demo && (state.products.length || state.hawkers.length || state.issues.length)) {
       const ok = await confirmDialog({ title: t('sync_confirm_title'), text: t('sync_confirm_text'), yes: t('sync_setup') });
       if (!ok) return;

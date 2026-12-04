@@ -51,9 +51,9 @@
   --surface: #FFFFFF;
   --surface-2: #F6F9F8;
   --surface-3: #EBF1EF;
-  --text: #10201C;
-  --text-2: #465852;
-  --text-3: #74847E;
+  --text: #0A1B18;
+  --text-2: #2D403B;
+  --text-3: #4E635E;
   --line: #E1E8E5;
   --line-2: #CFDBD6;
 
@@ -702,7 +702,7 @@ button.pick:hover { border-color: var(--primary-soft-2); }
   .hp-row { grid-template-columns: minmax(0, 1fr) 36px 36px 36px 46px; gap: 4px; font-size: 12.5px; }
 }
 .hp-row span:not(:first-child) { text-align: right; }
-.hp-row span:first-child { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-row span:first-child { font-weight: 500; word-break: break-word; line-height: 1.25; }
 .hp-head { border-top: 0; color: var(--text-3); font-size: 12px; font-weight: 600; }
 .hp-total { font-weight: 700; background: var(--surface-2); margin: 0 -14px; padding: 10px 14px; border-radius: 0 0 var(--r-lg) var(--r-lg); }
 .hp-sold { color: var(--success); font-weight: 600; }
@@ -746,6 +746,12 @@ button.pick:hover { border-color: var(--primary-soft-2); }
 .s-item.invalid .s-dual input { border-color: var(--danger); color: var(--danger); }
 .toast-act { margin-left: auto; padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.2); color: #fff; font-weight: 700; font-size: 13px; }
 .draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 10px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--text); font-size: 13.5px; }
+.eq-bar { padding: 10px 14px; margin-bottom: 10px; border-radius: var(--r-md); background: var(--primary-soft); color: var(--primary); font-weight: 700; font-size: 13.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.van-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.more-box { padding: 10px 14px; margin: 8px 0; }
+.more-box summary { cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--text-2); }
+.qty-fast { display: flex; gap: 4px; }
+.warn-txt { color: var(--accent); font-weight: 600; font-size: 12.5px; margin-top: 4px; }
 .ledger { display: flex; flex-direction: column; gap: 8px; }
 .entry {
   display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left;

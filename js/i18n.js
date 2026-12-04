@@ -2,7 +2,7 @@
 
 import { todayISO, addDays } from './calc.js';
 
-const D = {
+export const D = {
   bn: {
     app_name: 'হকারি খাতা',
     app_tagline: 'প্রতিদিনের হিসাব, এক জায়গায়',
@@ -163,6 +163,11 @@ const D = {
     sync_confirm_text: 'এই ফোনে আগে থেকেই হিসাব আছে—সিংক চালু করলে ক্লাউডের ডেটার সাথে মার্জ হবে। নিরাপত্তার জন্য আগে ব্যাকআপ ডাউনলোড করে নিন।',
     sync_guide: 'নিরাপদ Firebase সেটআপ: ১) console.firebase.google.com-এ প্রজেক্ট ও Realtime Database তৈরি করুন → ২) Rules ট্যাবে {"rules":{"hawkeri-khata":{"$code":{".read":true,".write":true}}}} সেট করুন (এতে ৩০ দিন পর বন্ধ হবে না) → ৩) শক্তিশালী গোপন সিংক কোড ব্যবহার করুন।',
     share: 'শেয়ার',
+    quick_tag: 'দ্রুত', full_settle_tag: 'পূর্ণ হিসাব',
+    more_options: 'আরও (নোট / খরচ)', more_btn: 'আরও…',
+    hawker_holds: 'কাছে আছে {n} পিস', stock_warn_give: 'গুদামে {g}, দিচ্ছেন {n}',
+    date_not_today: 'সতর্কতা: তারিখ আজকের নয়',
+    half_sold: 'অর্ধেক', confirm_all_return: 'সব ফেরত — বিক্রি ৳০, ঠিক তো?',
     storage_local: 'ডেটা এই ডিভাইসেই সংরক্ষিত থাকে',
     storage_idb: 'ডেটাবেস: IndexedDB', storage_local_ls: 'ডেটাবেস: localStorage', storage_memory: 'ডেটাবেস: মেমোরি (সাময়িক)',
 
@@ -333,6 +338,11 @@ const D = {
     sync_confirm_text: 'This phone already has local data—connecting will merge with cloud data. Download a backup first to stay safe.',
     sync_guide: 'Secure Firebase setup: 1) Create a Realtime Database at console.firebase.google.com → 2) Set Rules to {"rules":{"hawkeri-khata":{"$code":{".read":true,".write":true}}}} (never expires after 30 days) → 3) Use a strong secret sync code.',
     share: 'Share',
+    quick_tag: 'Quick', full_settle_tag: 'Full settle',
+    more_options: 'More (note / expense)', more_btn: 'More…',
+    hawker_holds: 'Holds {n} pcs', stock_warn_give: 'Godown {g}, giving {n}',
+    date_not_today: 'Note: date is not today',
+    half_sold: 'Half', confirm_all_return: 'All returned — sales ৳0, confirm?',
     storage_local: 'Data stays on this device',
     storage_idb: 'Database: IndexedDB', storage_local_ls: 'Database: localStorage', storage_memory: 'Database: memory (temporary)',
 

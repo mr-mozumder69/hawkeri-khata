@@ -230,7 +230,9 @@ export function hawkerProducts(db, hawkerId) {
  * pieces currently in their hand and keeps the rest for the next day.
  */
 export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(), van = 0, other = 0, note = '' } = {}) {
-  const pending = db.issues.filter((i) => i.hawker_id === hawkerId && i.status !== 'settled');
+  const pending = db.issues
+    .filter((i) => i.hawker_id === hawkerId && i.status !== 'settled')
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.created_at || 0) - (b.created_at || 0));
   const byProd = new Map();
   let pendingDate = date;
   const notes = [];
@@ -248,7 +250,6 @@ export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(),
         cost: num(it.cost),
       };
       cur.qty += q;
-      // Keep the latest price/cost from the most recent pending issue
       cur.price = num(it.price);
       cur.cost = num(it.cost);
       byProd.set(it.product_id, cur);
@@ -258,6 +259,7 @@ export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(),
   const settledItems = [];
   const remainingItems = [];
   const errors = [];
+  const toDeduct = new Map();
 
   for (const entry of byProd.values()) {
     const sold = num(salesMap[entry.product_id] ?? 0);
@@ -265,6 +267,7 @@ export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(),
       errors.push({ code: 'sale', product_id: entry.product_id, max: entry.qty });
       continue;
     }
+    toDeduct.set(entry.product_id, sold);
     if (sold > 0) {
       settledItems.push({
         product_id: entry.product_id,
@@ -282,6 +285,38 @@ export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(),
         qty_returned: 0,
         price: entry.price,
         cost: entry.cost,
+      });
+    }
+  }
+
+  // Deduct sold pieces FIFO across original pending issues so each remaining issue keeps its own date, note & expenses
+  const remainingIssues = [];
+  for (const iss of pending) {
+    const kept = [];
+    for (const it of iss.items || []) {
+      const q = num(it.qty_given);
+      if (q <= 0) continue;
+      const remDeduct = toDeduct.get(it.product_id) || 0;
+      const take = Math.min(q, remDeduct);
+      toDeduct.set(it.product_id, remDeduct - take);
+      if (q - take > 0) {
+        kept.push({
+          product_id: it.product_id,
+          qty_given: q - take,
+          qty_returned: 0,
+          price: num(it.price),
+          cost: num(it.cost),
+        });
+      }
+    }
+    if (kept.length) {
+      remainingIssues.push({
+        sourceId: iss.id,
+        date: iss.date || date,
+        note: iss.note || '',
+        van_fare: num(iss.van_fare),
+        other_expense: num(iss.other_expense),
+        items: kept,
       });
     }
   }
@@ -305,6 +340,7 @@ export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(),
     removePendingIds: pending.map((i) => i.id),
     settledIssue,
     remainingItems,
+    remainingIssues,
     pendingDate: pending.length ? pendingDate : date,
     pendingNote: notes.join(' · '),
     totals,
