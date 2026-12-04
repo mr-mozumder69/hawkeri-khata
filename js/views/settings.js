@@ -106,6 +106,7 @@ export default {
                 <span>${enabled ? `${t('sync_key').split('(')[0].trim()}: ${s.syncKey}` : t('sync_disabled')}</span>
                 <span class="chip ${cls}">${t(lbl)}</span>
               </div>
+              ${enabled && syncStatus.state === 'error' && syncStatus.error ? html`<small class="danger">${syncStatus.error}</small>` : ''}
               ${enabled ? html`
                 <div class="row-2 stack-sm">
                   <button type="button" class="btn tonal" data-act="sync-now">${icon('refresh', 18)}${t('sync_now')}</button>

@@ -22,10 +22,15 @@ const getDeviceId = async () => {
 };
 
 const endpoint = (url, key) => {
-  const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
+  const raw = String(url || '').trim();
   const cleanKey = encodeURIComponent(String(key || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_'));
-  if (!cleanUrl || !cleanKey) return '';
-  return `${cleanUrl}/hawkeri-khata/${cleanKey}.json`;
+  if (!raw || !cleanKey) return '';
+  try {
+    const origin = new URL(raw).origin;
+    return `${origin}/hawkeri-khata/${cleanKey}.json`;
+  } catch {
+    return '';
+  }
 };
 
 export const isSyncEnabled = () => Boolean(endpoint(state.settings.syncUrl, state.settings.syncKey));
