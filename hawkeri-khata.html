@@ -732,7 +732,8 @@ button.pick:hover { border-color: var(--primary-soft-2); }
 .hs-info small { font-size: 12.5px; color: var(--text-3); }
 .hs-left { color: var(--primary) !important; font-weight: 600; }
 .hs-ctrl { display: flex; align-items: center; gap: 6px; flex: none; }
-.hs-inp { width: 58px; text-align: center; padding: 6px 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hs-ctrl .step-btn { width: 38px; height: 38px; font-size: 18px; }
+.hs-inp { width: 58px; height: 38px; text-align: center; padding: 6px 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hs-extra { padding-top: 4px; }
 .hs-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .hs-foot small { display: block; font-size: 12px; color: var(--text-3); }
@@ -1099,7 +1100,7 @@ button.rep-row:hover { border-color: var(--primary-soft-2); box-shadow: var(--sh
         </label>
         ${e?l`<button type="button" class="btn danger-ghost" data-act="delete">${u("trash",18)}${s("delete_payment")}</button>`:""}
       </form>`,footer:l`<button type="button" class="btn primary block" data-act="save">${s("save")}</button>`});return p(n.scope,"save",async()=>{let o=E(N(n,"amount"));if(!(o>0))return g(s("err_amount"),"err");let r={...e||{id:Y("pay"),created_at:Date.now()},hawker_id:t.id,date:N(n,"date")||H(),amount:o,issue_id:e?.issue_id||null,note:N(n,"note")};await kt(r),n.close(),g(s("payment_saved")),a&&a(r)}),e&&p(n.scope,"delete",async()=>{await G({title:s("delete_payment"),text:b(e.amount),yes:s("delete")})&&(await Ut(e.id),n.close(),g(s("deleted")),a&&a(null))}),n}var as=t=>{let e=F(t);return l`
-    <button type="button" class="row" data-act="open-settle" data-id="${t.id}">
+    <button type="button" class="row" data-act="open-hawker" data-id="${t.hawker_id}">
       ${j(w(Q(t.hawker_id)))}
       <span class="row-main">
         <b>${w(Q(t.hawker_id))}</b>
@@ -1224,7 +1225,7 @@ button.rep-row:hover { border-color: var(--primary-soft-2); box-shadow: var(--sh
               <div class="card">${X({ico:"inbox",title:s("no_data"),text:s("qa_issue_sub")})}</div>
             </section>`:""}
         </div>
-      </div>`)},mount(t,e,a){p(a,"settings",()=>q("/settings")),p(a,"issue",()=>q("/issue")),p(a,"settle",()=>q("/settle")),p(a,"stock",()=>q("/stock")),p(a,"open-settle",o=>q("/settle/"+o.dataset.id)),p(a,"open-receipt",o=>q("/receipt/"+o.dataset.id)),p(a,"stock-in",o=>yt({productId:o.dataset.id,onSaved:T})),p(a,"new-product",()=>pt({onSaved:T})),p(a,"new-hawker",()=>ht({onSaved:T})),p(a,"dismiss-demo",async()=>{await et({demoBanner:!1}),T()}),p(a,"go-home",()=>q("/home"));let n=t.querySelector("[data-countup]");ze(n,Number(n?.dataset.countup||0),b)}};var S=null,Jt=null,_e=t=>Jt.get(t)?.stock??0;function ue(){let t=S.hawker_id?Q(S.hawker_id):null,e=M(t?l`${j(w(t))}<span class="picker-text"><b>${w(t)}</b><small>${t.phone||t.address||""}</small></span>`:l`<span class="picker-ico">${u("users",20)}</span><span class="picker-text"><b>${s("pick_hawker")}</b></span>`);return ut(e+M(u("chevron-down",18)))}function Yt(){let t=document.getElementById("issue-items");if(t){if(!S.items.length)return t.innerHTML=M(l`
+      </div>`)},mount(t,e,a){p(a,"settings",()=>q("/settings")),p(a,"issue",()=>q("/issue")),p(a,"settle",()=>q("/settle")),p(a,"stock",()=>q("/stock")),p(a,"open-hawker",o=>q("/hawkers/"+o.dataset.id)),p(a,"open-settle",o=>q("/settle/"+o.dataset.id)),p(a,"open-receipt",o=>q("/receipt/"+o.dataset.id)),p(a,"stock-in",o=>yt({productId:o.dataset.id,onSaved:T})),p(a,"new-product",()=>pt({onSaved:T})),p(a,"new-hawker",()=>ht({onSaved:T})),p(a,"dismiss-demo",async()=>{await et({demoBanner:!1}),T()}),p(a,"go-home",()=>q("/home"));let n=t.querySelector("[data-countup]");ze(n,Number(n?.dataset.countup||0),b)}};var S=null,Jt=null,_e=t=>Jt.get(t)?.stock??0;function ue(){let t=S.hawker_id?Q(S.hawker_id):null,e=M(t?l`${j(w(t))}<span class="picker-text"><b>${w(t)}</b><small>${t.phone||t.address||""}</small></span>`:l`<span class="picker-ico">${u("users",20)}</span><span class="picker-text"><b>${s("pick_hawker")}</b></span>`);return ut(e+M(u("chevron-down",18)))}function Yt(){let t=document.getElementById("issue-items");if(t){if(!S.items.length)return t.innerHTML=M(l`
       <div class="card empty-items">
         <span>${u("box",26)}</span>
         <p>${s("no_items_yet")}</p>
@@ -1534,6 +1535,7 @@ button.rep-row:hover { border-color: var(--primary-soft-2); box-shadow: var(--sh
         </div>
         <div class="toolbar">
           <div class="search"><span class="search-ico">${u("search",18)}</span><input class="input" placeholder="${s("search_hawkers")}" data-input="q"></div>
+          <button type="button" class="btn primary sm" data-act="new-hawker">${u("user-plus",18)}${s("new_hawker")}</button>
         </div>
         <div class="list" data-list></div>
       </div>`)},mount(t,e,a){qa(),p(a,"q",n=>{xt=n.value,qa()}),p(a,"open",n=>q("/hawkers/"+n.dataset.id)),p(a,"new-hawker",()=>ht({onSaved:T})),p(a,"go-home",()=>q("/home"))}},Ia=(t,e)=>(t||[]).map(a=>{let n=w(U(a.product_id));if(!e)return`${n} ×${v(a.qty_given)}`;let o=Math.max(0,h(a.qty_given)-h(a.qty_returned));return`${n} (${v(o)}/${v(a.qty_given)})`}).join(", ");function ds(t){if(t.type==="settlement"){let a=Ia(t.items,!0);return l`
@@ -1593,42 +1595,10 @@ button.rep-row:hover { border-color: var(--primary-soft-2); box-shadow: var(--sh
           </div>
         </section>
 
-        ${o.length?l`
-          <div class="section-head">
-            <h2>${s("hawker_products")}</h2>
-            ${i>0?l`<span class="chip amber">${s("pcs_in_hand",{n:v(i)})}</span>`:""}
-          </div>
-          <section class="card hp-card">
-            <div class="hp-table">
-              <div class="hp-row hp-head">
-                <span>${s("f_product_name")}</span>
-                <span>${s("col_given")}</span>
-                <span>${s("col_sold")}</span>
-                <span>${s("col_return")}</span>
-                <span>${s("col_in_hand")}</span>
-              </div>
-              ${o.map(_=>l`
-                <div class="hp-row">
-                  <span>${_.product?w(_.product):_.product_id}</span>
-                  <span>${v(_.given)}</span>
-                  <span class="hp-sold">${v(_.sold)}</span>
-                  <span>${v(_.returned)}</span>
-                  <span class="${_.inHand>0?"hp-hand":"muted"}">${v(_.inHand)}</span>
-                </div>`)}
-              ${o.length>1?l`
-                <div class="hp-row hp-total">
-                  <span>${s("total")}</span>
-                  <span>${v(c)}</span>
-                  <span>${v(m)}</span>
-                  <span>${v(f)}</span>
-                  <span class="${i>0?"hp-hand":"muted"}">${v(i)}</span>
-                </div>`:""}
-            </div>
-          </section>`:""}
-
         ${r.length?l`
           <div class="section-head">
             <h2>${s("daily_sale")}</h2>
+            <span class="chip amber">${s("pcs_in_hand",{n:v(i)})}</span>
           </div>
           <section class="card hs-card" data-sale-box>
             <div class="hs-list">
@@ -1662,6 +1632,38 @@ button.rep-row:hover { border-color: var(--primary-soft-2); box-shadow: var(--sh
                 <b data-sale-total>${b(0)}</b>
               </div>
               <button type="button" class="btn primary" data-act="save-sale">${u("check",18)}${s("save_sale")}</button>
+            </div>
+          </section>`:""}
+
+        ${o.length?l`
+          <div class="section-head">
+            <h2>${s("hawker_products")}</h2>
+          </div>
+          <section class="card hp-card">
+            <div class="hp-table">
+              <div class="hp-row hp-head">
+                <span>${s("f_product_name")}</span>
+                <span>${s("col_given")}</span>
+                <span>${s("col_sold")}</span>
+                <span>${s("col_return")}</span>
+                <span>${s("col_in_hand")}</span>
+              </div>
+              ${o.map(_=>l`
+                <div class="hp-row">
+                  <span>${_.product?w(_.product):_.product_id}</span>
+                  <span>${v(_.given)}</span>
+                  <span class="hp-sold">${v(_.sold)}</span>
+                  <span>${v(_.returned)}</span>
+                  <span class="${_.inHand>0?"hp-hand":"muted"}">${v(_.inHand)}</span>
+                </div>`)}
+              ${o.length>1?l`
+                <div class="hp-row hp-total">
+                  <span>${s("total")}</span>
+                  <span>${v(c)}</span>
+                  <span>${v(m)}</span>
+                  <span>${v(f)}</span>
+                  <span class="${i>0?"hp-hand":"muted"}">${v(i)}</span>
+                </div>`:""}
             </div>
           </section>`:""}
 

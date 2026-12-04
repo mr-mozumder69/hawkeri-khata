@@ -715,7 +715,8 @@ button.pick:hover { border-color: var(--primary-soft-2); }
 .hs-info small { font-size: 12.5px; color: var(--text-3); }
 .hs-left { color: var(--primary) !important; font-weight: 600; }
 .hs-ctrl { display: flex; align-items: center; gap: 6px; flex: none; }
-.hs-inp { width: 58px; text-align: center; padding: 6px 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hs-ctrl .step-btn { width: 38px; height: 38px; font-size: 18px; }
+.hs-inp { width: 58px; height: 38px; text-align: center; padding: 6px 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hs-extra { padding-top: 4px; }
 .hs-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .hs-foot small { display: block; font-size: 12px; color: var(--text-3); }

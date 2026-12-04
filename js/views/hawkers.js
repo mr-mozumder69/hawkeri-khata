@@ -63,6 +63,7 @@ export const HawkersView = {
         </div>
         <div class="toolbar">
           <div class="search"><span class="search-ico">${icon('search', 18)}</span><input class="input" placeholder="${t('search_hawkers')}" data-input="q"></div>
+          <button type="button" class="btn primary sm" data-act="new-hawker">${icon('user-plus', 18)}${t('new_hawker')}</button>
         </div>
         <div class="list" data-list></div>
       </div>`);
@@ -185,42 +186,10 @@ export const LedgerView = {
           </div>
         </section>
 
-        ${products.length ? html`
-          <div class="section-head">
-            <h2>${t('hawker_products')}</h2>
-            ${totalInHand > 0 ? html`<span class="chip amber">${t('pcs_in_hand', { n: fmt(totalInHand) })}</span>` : ''}
-          </div>
-          <section class="card hp-card">
-            <div class="hp-table">
-              <div class="hp-row hp-head">
-                <span>${t('f_product_name')}</span>
-                <span>${t('col_given')}</span>
-                <span>${t('col_sold')}</span>
-                <span>${t('col_return')}</span>
-                <span>${t('col_in_hand')}</span>
-              </div>
-              ${products.map((p) => html`
-                <div class="hp-row">
-                  <span>${p.product ? pick(p.product) : p.product_id}</span>
-                  <span>${fmt(p.given)}</span>
-                  <span class="hp-sold">${fmt(p.sold)}</span>
-                  <span>${fmt(p.returned)}</span>
-                  <span class="${p.inHand > 0 ? 'hp-hand' : 'muted'}">${fmt(p.inHand)}</span>
-                </div>`)}
-              ${products.length > 1 ? html`
-                <div class="hp-row hp-total">
-                  <span>${t('total')}</span>
-                  <span>${fmt(totalGiven)}</span>
-                  <span>${fmt(totalSold)}</span>
-                  <span>${fmt(totalReturned)}</span>
-                  <span class="${totalInHand > 0 ? 'hp-hand' : 'muted'}">${fmt(totalInHand)}</span>
-                </div>` : ''}
-            </div>
-          </section>` : ''}
-
         ${inHandProds.length ? html`
           <div class="section-head">
             <h2>${t('daily_sale')}</h2>
+            <span class="chip amber">${t('pcs_in_hand', { n: fmt(totalInHand) })}</span>
           </div>
           <section class="card hs-card" data-sale-box>
             <div class="hs-list">
@@ -257,6 +226,38 @@ export const LedgerView = {
                 <b data-sale-total>${money(0)}</b>
               </div>
               <button type="button" class="btn primary" data-act="save-sale">${icon('check', 18)}${t('save_sale')}</button>
+            </div>
+          </section>` : ''}
+
+        ${products.length ? html`
+          <div class="section-head">
+            <h2>${t('hawker_products')}</h2>
+          </div>
+          <section class="card hp-card">
+            <div class="hp-table">
+              <div class="hp-row hp-head">
+                <span>${t('f_product_name')}</span>
+                <span>${t('col_given')}</span>
+                <span>${t('col_sold')}</span>
+                <span>${t('col_return')}</span>
+                <span>${t('col_in_hand')}</span>
+              </div>
+              ${products.map((p) => html`
+                <div class="hp-row">
+                  <span>${p.product ? pick(p.product) : p.product_id}</span>
+                  <span>${fmt(p.given)}</span>
+                  <span class="hp-sold">${fmt(p.sold)}</span>
+                  <span>${fmt(p.returned)}</span>
+                  <span class="${p.inHand > 0 ? 'hp-hand' : 'muted'}">${fmt(p.inHand)}</span>
+                </div>`)}
+              ${products.length > 1 ? html`
+                <div class="hp-row hp-total">
+                  <span>${t('total')}</span>
+                  <span>${fmt(totalGiven)}</span>
+                  <span>${fmt(totalSold)}</span>
+                  <span>${fmt(totalReturned)}</span>
+                  <span class="${totalInHand > 0 ? 'hp-hand' : 'muted'}">${fmt(totalInHand)}</span>
+                </div>` : ''}
             </div>
           </section>` : ''}
 

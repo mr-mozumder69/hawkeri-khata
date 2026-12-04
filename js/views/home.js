@@ -11,7 +11,7 @@ import { openProductForm, openHawkerForm, openStockInForm } from './forms.js';
 const pendingRow = (issue) => {
   const tt = issueTotals(issue);
   return html`
-    <button type="button" class="row" data-act="open-settle" data-id="${issue.id}">
+    <button type="button" class="row" data-act="open-hawker" data-id="${issue.hawker_id}">
       ${avatar(pick(hawker(issue.hawker_id)))}
       <span class="row-main">
         <b>${pick(hawker(issue.hawker_id))}</b>
@@ -182,6 +182,7 @@ export default {
     on(scope, 'issue', () => navigate('/issue'));
     on(scope, 'settle', () => navigate('/settle'));
     on(scope, 'stock', () => navigate('/stock'));
+    on(scope, 'open-hawker', (el) => navigate('/hawkers/' + el.dataset.id));
     on(scope, 'open-settle', (el) => navigate('/settle/' + el.dataset.id));
     on(scope, 'open-receipt', (el) => navigate('/receipt/' + el.dataset.id));
     on(scope, 'stock-in', (el) => openStockInForm({ productId: el.dataset.id, onSaved: refresh }));
