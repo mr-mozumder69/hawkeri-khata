@@ -221,6 +221,86 @@ export function hawkerProducts(db, hawkerId) {
   );
 }
 
+/**
+ * Build a settlement + carry-forward plan when a hawker sells some of the
+ * pieces currently in their hand and keeps the rest for the next day.
+ */
+export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(), van = 0, other = 0, note = '' } = {}) {
+  const pending = db.issues.filter((i) => i.hawker_id === hawkerId && i.status !== 'settled');
+  const byProd = new Map();
+
+  for (const iss of pending) {
+    for (const it of iss.items || []) {
+      const q = num(it.qty_given);
+      if (q <= 0) continue;
+      const cur = byProd.get(it.product_id) || {
+        product_id: it.product_id,
+        qty: 0,
+        price: num(it.price),
+        cost: num(it.cost),
+      };
+      cur.qty += q;
+      // Keep the latest price/cost from the most recent pending issue
+      cur.price = num(it.price);
+      cur.cost = num(it.cost);
+      byProd.set(it.product_id, cur);
+    }
+  }
+
+  const settledItems = [];
+  const remainingItems = [];
+  const errors = [];
+
+  for (const entry of byProd.values()) {
+    const sold = num(salesMap[entry.product_id] ?? 0);
+    if (!Number.isInteger(sold) || sold < 0 || sold > entry.qty) {
+      errors.push({ code: 'sale', product_id: entry.product_id, max: entry.qty });
+      continue;
+    }
+    if (sold > 0) {
+      settledItems.push({
+        product_id: entry.product_id,
+        qty_given: sold,
+        qty_returned: 0,
+        price: entry.price,
+        cost: entry.cost,
+      });
+    }
+    const left = entry.qty - sold;
+    if (left > 0) {
+      remainingItems.push({
+        product_id: entry.product_id,
+        qty_given: left,
+        qty_returned: 0,
+        price: entry.price,
+        cost: entry.cost,
+      });
+    }
+  }
+
+  const totalSold = sum(settledItems, (it) => it.qty_given);
+  if (!errors.length && totalSold <= 0) errors.push({ code: 'empty' });
+
+  const settledIssue = {
+    date,
+    hawker_id: hawkerId,
+    van_fare: num(van),
+    other_expense: num(other),
+    status: 'settled',
+    note: note.trim(),
+    items: settledItems,
+  };
+  const totals = issueTotals(settledIssue);
+
+  return {
+    errors,
+    removePendingIds: pending.map((i) => i.id),
+    settledIssue,
+    remainingItems,
+    totals,
+  };
+}
+
 /** Van fare used the last time this hawker settled — used as the default. */
 export function lastVanFare(db, hawkerId, exceptIssueId) {
   const settled = db.issues

@@ -1,10 +1,10 @@
 // হকার — the hawker list with each one's due, and the full ledger (খাতা).
 
-import { state } from '../db.js';
-import { t, money, fmt, fmtDate, pick, toAscii } from '../i18n.js';
-import { html, str, icon, avatar, on, emptyState, notFound } from '../ui.js';
+import { state, uid, putIssue, deleteIssue, putPayment } from '../db.js';
+import { t, money, fmt, digits, parseNum, fmtDate, pick, toAscii } from '../i18n.js';
+import { html, str, icon, avatar, on, toast, emptyState, notFound } from '../ui.js';
 import { navigate, refresh } from '../router.js';
-import { hawkerDue, hawkerLedger, hawkerProducts, totalDue, sum, num } from '../calc.js';
+import { hawkerDue, hawkerLedger, hawkerProducts, buildHawkerSalePlan, todayISO, totalDue, sum, num } from '../calc.js';
 import { product } from './common.js';
 import { openHawkerForm, openPaymentForm } from './forms.js';
 
@@ -147,10 +147,18 @@ export const LedgerView = {
     const due = hawkerDue(state, id);
     const entries = hawkerLedger(state, id).reverse();
     const products = hawkerProducts(state, id);
+    const inHandProds = products.filter((p) => p.inHand > 0);
     const totalInHand = sum(products, (p) => p.inHand);
     const totalGiven = sum(products, (p) => p.given);
     const totalSold = sum(products, (p) => p.sold);
     const totalReturned = sum(products, (p) => p.returned);
+
+    // Map latest unit sell price per product from pending issues (fallback to product catalog price)
+    const priceOf = new Map();
+    for (const iss of state.issues) {
+      if (iss.hawker_id !== id || iss.status === 'settled') continue;
+      for (const it of iss.items || []) priceOf.set(it.product_id, num(it.price));
+    }
 
     return str(html`
       <div class="ledger-page">
@@ -210,6 +218,48 @@ export const LedgerView = {
             </div>
           </section>` : ''}
 
+        ${inHandProds.length ? html`
+          <div class="section-head">
+            <h2>${t('daily_sale')}</h2>
+          </div>
+          <section class="card hs-card" data-sale-box>
+            <div class="hs-list">
+              ${inHandProds.map((p) => {
+                const unitPrice = priceOf.get(p.product_id) ?? num(p.product?.sell_price);
+                return html`
+                  <div class="hs-row" data-pid="${p.product_id}" data-max="${p.inHand}" data-price="${unitPrice}">
+                    <div class="hs-info">
+                      <b>${p.product ? pick(p.product) : p.product_id}</b>
+                      <small>${t('pcs_in_hand', { n: fmt(p.inHand) })} · ${money(unitPrice)}</small>
+                      <small class="hs-left" data-left-text>${t('remaining_pcs', { n: fmt(p.inHand) })}</small>
+                    </div>
+                    <div class="hs-ctrl">
+                      <button type="button" class="step-btn" data-act="sale-step" data-d="-1" aria-label="−">−</button>
+                      <input class="input hs-inp" type="text" inputmode="numeric" value="${digits(0)}" data-input="sale-qty">
+                      <button type="button" class="step-btn" data-act="sale-step" data-d="1" aria-label="+">+</button>
+                    </div>
+                  </div>`;
+              })}
+            </div>
+            <div class="row-2 hs-extra">
+              <label class="field">
+                <span class="field-label">${t('van_fare')}</span>
+                <input class="input" type="text" inputmode="numeric" value="${digits(0)}" data-input="sale-van">
+              </label>
+              <label class="field">
+                <span class="field-label">${t('paid')}</span>
+                <input class="input" type="text" inputmode="numeric" value="${digits(0)}" data-input="sale-paid">
+              </label>
+            </div>
+            <div class="hs-foot">
+              <div>
+                <small>${t('sales_amount')}</small>
+                <b data-sale-total>${money(0)}</b>
+              </div>
+              <button type="button" class="btn primary" data-act="save-sale">${icon('check', 18)}${t('save_sale')}</button>
+            </div>
+          </section>` : ''}
+
         <div class="section-head">
           <h2>${t('ledger')}</h2>
           ${entries.length ? html`<span class="muted">${t('ledger_sub')}</span>` : ''}
@@ -222,6 +272,78 @@ export const LedgerView = {
 
   mount(root, { id }, scope) {
     const h = state.hawkers.find((x) => x.id === id);
+    const updateSaleUI = () => {
+      const box = root.querySelector('[data-sale-box]');
+      if (!box) return;
+      let totalVal = 0;
+      box.querySelectorAll('.hs-row').forEach((row) => {
+        const max = num(row.dataset.max);
+        const price = num(row.dataset.price);
+        const inp = row.querySelector('[data-input="sale-qty"]');
+        const q = Math.max(0, Math.floor(parseNum(inp.value)));
+        const valid = q <= max;
+        row.classList.toggle('invalid', !valid);
+        row.querySelector('[data-left-text]').textContent = valid
+          ? `${t('remaining_pcs', { n: fmt(max - q) })}${q > 0 ? ` · ${money(q * price)}` : ''}`
+          : t('err_sale_max', { name: '', n: fmt(max) }).trim();
+        if (valid) totalVal += q * price;
+      });
+      const van = Math.max(0, parseNum(box.querySelector('[data-input="sale-van"]')?.value));
+      const totalEl = box.querySelector('[data-sale-total]');
+      if (totalEl) totalEl.textContent = money(Math.max(0, totalVal - van));
+    };
+
+    on(scope, 'sale-step', (el) => {
+      const row = el.closest('.hs-row');
+      const inp = row.querySelector('[data-input="sale-qty"]');
+      const max = num(row.dataset.max);
+      const cur = Math.max(0, Math.floor(parseNum(inp.value)));
+      const next = Math.max(0, Math.min(max, cur + num(el.dataset.d)));
+      inp.value = digits(next);
+      updateSaleUI();
+    });
+    on(scope, 'sale-qty', () => updateSaleUI());
+    on(scope, 'sale-van', () => updateSaleUI());
+    on(scope, 'save-sale', async () => {
+      const box = root.querySelector('[data-sale-box]');
+      if (!box) return;
+      const salesMap = {};
+      box.querySelectorAll('.hs-row').forEach((row) => {
+        salesMap[row.dataset.pid] = Math.floor(parseNum(row.querySelector('[data-input="sale-qty"]').value));
+      });
+      const van = Math.max(0, parseNum(box.querySelector('[data-input="sale-van"]')?.value));
+      const paid = Math.max(0, parseNum(box.querySelector('[data-input="sale-paid"]')?.value));
+      const plan = buildHawkerSalePlan(state, id, salesMap, { date: todayISO(), van });
+      if (plan.errors.length) {
+        const e = plan.errors[0];
+        if (e.code === 'empty') return toast(t('err_sale_empty'), 'err');
+        const p = product(e.product_id);
+        return toast(t('err_sale_max', { name: p ? pick(p) : '', n: fmt(e.max) }), 'err');
+      }
+      for (const oldId of plan.removePendingIds) await deleteIssue(oldId);
+      const now = Date.now();
+      const settledId = uid('iss');
+      await putIssue({ id: settledId, created_at: now, settled_at: now, ...plan.settledIssue });
+      if (plan.remainingItems.length) {
+        await putIssue({
+          id: uid('iss'),
+          date: todayISO(),
+          hawker_id: id,
+          van_fare: 0,
+          other_expense: 0,
+          status: 'pending',
+          note: '',
+          created_at: now + 1,
+          items: plan.remainingItems,
+        });
+      }
+      if (paid > 0) {
+        await putPayment({ id: uid('pay'), hawker_id: id, date: todayISO(), amount: paid, issue_id: settledId, note: '', created_at: now + 2 });
+      }
+      toast(t('sale_saved'));
+      refresh();
+    });
+
     on(scope, 'issue', () => navigate('/issue?hawker=' + id));
     on(scope, 'pay', () => openPaymentForm({ hawker: h, onSaved: refresh }));
     on(scope, 'pay-edit', (el) => {

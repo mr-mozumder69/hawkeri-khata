@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  issueTotals, stockMap, hawkerDue, hawkerLedger, hawkerProducts, previousDue, buildReport, lastNDays,
+  issueTotals, stockMap, hawkerDue, hawkerLedger, hawkerProducts, buildHawkerSalePlan, previousDue, buildReport, lastNDays,
   validateIssue, validateSettlement, rangeFor, addDays, lowStockList, lastVanFare, totalDue,
 } from '../js/calc.js';
 
@@ -210,4 +210,30 @@ test('hawkerProducts tracks given, sold, returned, and inHand separately per haw
     { pid: h2[0].product_id, given: h2[0].given, sold: h2[0].sold, returned: h2[0].returned, inHand: h2[0].inHand },
     { pid: 'p1', given: 30, sold: 25, returned: 5, inHand: 0 },
   );
+});
+
+test('buildHawkerSalePlan: 100 in hand, sell 10 -> 90 stay with hawker and stock stays exact', () => {
+  const db = shop();
+  db.issues.push({
+    id: 'i1', date: iso(-1), hawker_id: 'h1', status: 'pending', van_fare: 0, other_expense: 0,
+    items: [{ product_id: 'p1', qty_given: 100, qty_returned: 0, price: 250, cost: 180 }],
+  });
+
+  const plan = buildHawkerSalePlan(db, 'h1', { p1: 10 }, { date: iso(0), van: 50 });
+  assert.equal(plan.errors.length, 0);
+  assert.deepEqual(plan.removePendingIds, ['i1']);
+  assert.equal(plan.totals.soldQty, 10);
+  assert.equal(plan.totals.net, 2450); // 10 * 250 - 50
+  assert.equal(plan.remainingItems.length, 1);
+  assert.equal(plan.remainingItems[0].qty_given, 90);
+
+  // Apply plan to db and verify godown stock + hawkerProducts
+  db.issues = [
+    { id: 'i2', ...plan.settledIssue },
+    { id: 'i3', date: iso(0), hawker_id: 'h1', status: 'pending', van_fare: 0, other_expense: 0, items: plan.remainingItems },
+  ];
+  assert.equal(stockMap(db).get('p1').stock, 0); // 100 bought - 100 out (10 sold + 90 with hawker)
+  assert.equal(hawkerDue(db, 'h1'), 2450);
+  const hp = hawkerProducts(db, 'h1')[0];
+  assert.deepEqual({ given: hp.given, sold: hp.sold, returned: hp.returned, inHand: hp.inHand }, { given: 100, sold: 10, returned: 0, inHand: 90 });
 });
