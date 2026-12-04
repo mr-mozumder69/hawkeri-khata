@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  issueTotals, stockMap, hawkerDue, hawkerLedger, previousDue, buildReport, lastNDays,
+  issueTotals, stockMap, hawkerDue, hawkerLedger, hawkerProducts, previousDue, buildReport, lastNDays,
   validateIssue, validateSettlement, rangeFor, addDays, lowStockList, lastVanFare, totalDue,
 } from '../js/calc.js';
 
@@ -179,4 +179,35 @@ test('low stock alert and van fare default', () => {
   assert.equal(lastVanFare(db, 'h1'), 40);
   assert.equal(lastVanFare(db, 'h1', 'i2'), 60);
   assert.equal(lastVanFare(db, 'h2'), 0);
+});
+
+test('hawkerProducts tracks given, sold, returned, and inHand separately per hawker', () => {
+  const db = shop();
+  db.issues.push(
+    { id: 'i1', date: iso(-1), hawker_id: 'h1', status: 'settled', van_fare: 0, other_expense: 0,
+      items: [{ product_id: 'p1', qty_given: 40, qty_returned: 15, price: 250, cost: 180 }] },
+    { id: 'i2', date: iso(0), hawker_id: 'h1', status: 'pending', van_fare: 0, other_expense: 0,
+      items: [{ product_id: 'p1', qty_given: 20, qty_returned: 0, price: 250, cost: 180 },
+              { product_id: 'p2', qty_given: 10, qty_returned: 0, price: 170, cost: 120 }] },
+    { id: 'i3', date: iso(0), hawker_id: 'h2', status: 'settled', van_fare: 0, other_expense: 0,
+      items: [{ product_id: 'p1', qty_given: 30, qty_returned: 5, price: 250, cost: 180 }] },
+  );
+
+  const h1 = hawkerProducts(db, 'h1');
+  assert.equal(h1.length, 2);
+  assert.deepEqual(
+    { pid: h1[0].product_id, given: h1[0].given, sold: h1[0].sold, returned: h1[0].returned, inHand: h1[0].inHand },
+    { pid: 'p1', given: 60, sold: 25, returned: 15, inHand: 20 },
+  );
+  assert.deepEqual(
+    { pid: h1[1].product_id, given: h1[1].given, sold: h1[1].sold, returned: h1[1].returned, inHand: h1[1].inHand },
+    { pid: 'p2', given: 10, sold: 0, returned: 0, inHand: 10 },
+  );
+
+  const h2 = hawkerProducts(db, 'h2');
+  assert.equal(h2.length, 1);
+  assert.deepEqual(
+    { pid: h2[0].product_id, given: h2[0].given, sold: h2[0].sold, returned: h2[0].returned, inHand: h2[0].inHand },
+    { pid: 'p1', given: 30, sold: 25, returned: 5, inHand: 0 },
+  );
 });

@@ -4,7 +4,8 @@ import { state } from '../db.js';
 import { t, money, fmt, fmtDate, pick, toAscii } from '../i18n.js';
 import { html, str, icon, avatar, on, emptyState, notFound } from '../ui.js';
 import { navigate, refresh } from '../router.js';
-import { hawkerDue, hawkerLedger, totalDue } from '../calc.js';
+import { hawkerDue, hawkerLedger, hawkerProducts, totalDue, sum, num } from '../calc.js';
+import { product } from './common.js';
 import { openHawkerForm, openPaymentForm } from './forms.js';
 
 let query = '';
@@ -19,16 +20,20 @@ function draw() {
   const term = query.trim().toLowerCase();
   const rows = state.hawkers
     .filter((h) => `${h.name} ${h.name_en || ''} ${h.phone || ''} ${h.address || ''}`.toLowerCase().includes(term))
-    .map((h) => ({ h, due: hawkerDue(state, h.id) }))
-    .sort((a, b) => b.due - a.due || pick(a.h).localeCompare(pick(b.h), 'bn'));
+    .map((h) => ({
+      h,
+      due: hawkerDue(state, h.id),
+      inHand: sum(hawkerProducts(state, h.id), (p) => p.inHand),
+    }))
+    .sort((a, b) => b.due - a.due || b.inHand - a.inHand || pick(a.h).localeCompare(pick(b.h), 'bn'));
 
   box.innerHTML = str(rows.length
-    ? html`${rows.map(({ h, due }) => html`
+    ? html`${rows.map(({ h, due, inHand }) => html`
         <button type="button" class="row" data-act="open" data-id="${h.id}">
           ${avatar(pick(h))}
           <span class="row-main">
             <b>${pick(h)}</b>
-            <small>${h.phone || h.address || t('no_phone')}</small>
+            <small>${h.phone || h.address || t('no_phone')}${inHand > 0 ? ` · ${t('pcs_in_hand', { n: fmt(inHand) })}` : ''}</small>
           </span>
           <span class="row-end">
             <b class="amount ${dueClass(due)}">${money(Math.abs(due))}</b>
@@ -74,14 +79,25 @@ export const HawkersView = {
 
 /* ----------------------------------------------------------------- ledger */
 
+const itemsText = (items, settled) => (items || [])
+  .map((it) => {
+    const name = pick(product(it.product_id));
+    if (!settled) return `${name} ×${fmt(it.qty_given)}`;
+    const sold = Math.max(0, num(it.qty_given) - num(it.qty_returned));
+    return `${name} (${fmt(sold)}/${fmt(it.qty_given)})`;
+  })
+  .join(', ');
+
 function entryRow(e) {
   if (e.type === 'settlement') {
+    const prods = itemsText(e.items, true);
     return html`
       <button type="button" class="entry" data-act="receipt" data-id="${e.id}">
         <span class="e-ico settle">${icon('receipt', 18)}</span>
         <span class="e-main">
           <b>${t('lg_settlement')}</b>
           <small>${fmtDate(e.date, 'medium')} · ${t('pcs', { n: fmt(e.totals.soldQty) })} · ${money(e.totals.soldValue)}</small>
+          ${prods ? html`<small class="e-prods">${prods}</small>` : ''}
           ${e.note ? html`<small class="e-note">${e.note}</small>` : ''}
         </span>
         <span class="e-end">
@@ -105,12 +121,14 @@ function entryRow(e) {
         </span>
       </button>`;
   }
+  const pendProds = itemsText(e.items, false);
   return html`
     <button type="button" class="entry pending" data-act="settle" data-id="${e.id}">
       <span class="e-ico pend">${icon('clock', 18)}</span>
       <span class="e-main">
         <b>${t('lg_pending')}</b>
         <small>${fmtDate(e.date, 'medium')} · ${t('pcs', { n: fmt(e.totals.givenQty) })} · ${money(e.totals.givenValue)}</small>
+        ${pendProds ? html`<small class="e-prods">${pendProds}</small>` : ''}
       </span>
       <span class="e-end"><span class="chip amber">${t('settle_now')}</span></span>
     </button>`;
@@ -128,6 +146,11 @@ export const LedgerView = {
     if (!h) return str(notFound());
     const due = hawkerDue(state, id);
     const entries = hawkerLedger(state, id).reverse();
+    const products = hawkerProducts(state, id);
+    const totalInHand = sum(products, (p) => p.inHand);
+    const totalGiven = sum(products, (p) => p.given);
+    const totalSold = sum(products, (p) => p.sold);
+    const totalReturned = sum(products, (p) => p.returned);
 
     return str(html`
       <div class="ledger-page">
@@ -153,6 +176,39 @@ export const LedgerView = {
             <button type="button" class="btn tonal" data-act="pay">${icon('banknote', 18)}${t('record_payment')}</button>
           </div>
         </section>
+
+        ${products.length ? html`
+          <div class="section-head">
+            <h2>${t('hawker_products')}</h2>
+            ${totalInHand > 0 ? html`<span class="chip amber">${t('pcs_in_hand', { n: fmt(totalInHand) })}</span>` : ''}
+          </div>
+          <section class="card hp-card">
+            <div class="hp-table">
+              <div class="hp-row hp-head">
+                <span>${t('f_product_name')}</span>
+                <span>${t('col_given')}</span>
+                <span>${t('col_sold')}</span>
+                <span>${t('col_return')}</span>
+                <span>${t('col_in_hand')}</span>
+              </div>
+              ${products.map((p) => html`
+                <div class="hp-row">
+                  <span>${p.product ? pick(p.product) : p.product_id}</span>
+                  <span>${fmt(p.given)}</span>
+                  <span class="hp-sold">${fmt(p.sold)}</span>
+                  <span>${fmt(p.returned)}</span>
+                  <span class="${p.inHand > 0 ? 'hp-hand' : 'muted'}">${fmt(p.inHand)}</span>
+                </div>`)}
+              ${products.length > 1 ? html`
+                <div class="hp-row hp-total">
+                  <span>${t('total')}</span>
+                  <span>${fmt(totalGiven)}</span>
+                  <span>${fmt(totalSold)}</span>
+                  <span>${fmt(totalReturned)}</span>
+                  <span class="${totalInHand > 0 ? 'hp-hand' : 'muted'}">${fmt(totalInHand)}</span>
+                </div>` : ''}
+            </div>
+          </section>` : ''}
 
         <div class="section-head">
           <h2>${t('ledger')}</h2>

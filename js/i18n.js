@@ -67,7 +67,8 @@ const D = {
 
     settle_list_title: 'ফেরত ও হিসাব', settle_title: 'দিন শেষের হিসাব',
     pending_none: 'কোনো হিসাব বাকি নেই', pending_none_sub: 'সব হকারের হিসাব সম্পন্ন হয়েছে',
-    col_given: 'দেওয়া', col_return: 'ফেরত', col_sold: 'বিক্রি',
+    col_given: 'দেওয়া', col_return: 'ফেরত', col_sold: 'বিক্রি', col_in_hand: 'কাছে আছে',
+    hawker_products: 'পণ্যের হিসাব', pcs_in_hand: '{n} পিস কাছে আছে', total_pcs_in_hand: 'হকারের কাছে মোট',
     all_sold: 'সব বিক্রি', all_return: 'সব ফেরত',
     sales_amount: 'বিক্রির টাকা', van_fare: 'ভ্যান ভাড়া', other_expense: 'অন্য খরচ',
     today_receivable: 'আজকের পাওনা', prev_due: 'আগের বাকি', total_receivable: 'মোট পাওনা',
@@ -216,7 +217,8 @@ const D = {
 
     settle_list_title: 'Return & settle', settle_title: 'End-of-day settlement',
     pending_none: 'Nothing pending', pending_none_sub: 'All hawkers are settled',
-    col_given: 'Given', col_return: 'Return', col_sold: 'Sold',
+    col_given: 'Given', col_return: 'Return', col_sold: 'Sold', col_in_hand: 'In hand',
+    hawker_products: 'Product account', pcs_in_hand: '{n} pcs in hand', total_pcs_in_hand: 'Total with hawker',
     all_sold: 'All sold', all_return: 'All returned',
     sales_amount: 'Sales amount', van_fare: 'Van fare', other_expense: 'Other expense',
     today_receivable: "Today's receivable", prev_due: 'Previous due', total_receivable: 'Total receivable',

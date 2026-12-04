@@ -180,6 +180,47 @@ export function hawkerLedger(db, hawkerId) {
   return entries;
 }
 
+/**
+ * Per-product account for one hawker across all their issues:
+ *   given    = total pieces taken
+ *   sold     = total pieces sold (settled issues)
+ *   returned = total pieces returned (settled issues)
+ *   inHand   = pieces currently with the hawker (given − sold − returned)
+ */
+export function hawkerProducts(db, hawkerId) {
+  const byProd = new Map();
+  for (const iss of db.issues) {
+    if (iss.hawker_id !== hawkerId) continue;
+    const settled = iss.status === 'settled';
+    for (const it of iss.items || []) {
+      const pid = it.product_id;
+      const e = byProd.get(pid) || {
+        product: db.products.find((p) => p.id === pid),
+        product_id: pid,
+        given: 0,
+        sold: 0,
+        returned: 0,
+        inHand: 0,
+        salesValue: 0,
+      };
+      const given = num(it.qty_given);
+      e.given += given;
+      if (settled) {
+        const ret = num(it.qty_returned);
+        const sold = Math.max(0, given - ret);
+        e.returned += ret;
+        e.sold += sold;
+        e.salesValue += sold * num(it.price);
+      }
+      e.inHand = Math.max(0, e.given - e.sold - e.returned);
+      byProd.set(pid, e);
+    }
+  }
+  return [...byProd.values()].sort(
+    (a, b) => b.inHand - a.inHand || b.given - a.given || (a.product?.name || '').localeCompare(b.product?.name || '', 'bn')
+  );
+}
+
 /** Van fare used the last time this hawker settled — used as the default. */
 export function lastVanFare(db, hawkerId, exceptIssueId) {
   const settled = db.issues
