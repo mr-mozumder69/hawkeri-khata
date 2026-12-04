@@ -98,13 +98,14 @@ test('ledger keeps a running balance and hides settlement payments as separate r
   assert.equal(ledger[0].debit, 2000 - 50 - 20);
 });
 
-test('validateIssue blocks over-stock and invalid quantities; validateSettlement checks returns', () => {
+test('validateIssue allows 0-stock hawker assignment and checks invalid quantities; validateSettlement checks returns', () => {
   const db = shop();
   const ok = { date: iso(0), hawker_id: 'h1', items: [{ product_id: 'p1', qty_given: 100, price: 250 }] };
   assert.deepEqual(validateIssue(db, ok), []);
 
-  const tooMany = { ...ok, items: [{ product_id: 'p1', qty_given: 101, price: 250 }] };
-  assert.equal(validateIssue(db, tooMany)[0].code, 'stock');
+  // Assigning beyond godown stock is allowed (e.g. recording existing hawker stock before godown stock-in)
+  const beyondGodown = { ...ok, items: [{ product_id: 'p1', qty_given: 101, price: 250 }] };
+  assert.deepEqual(validateIssue(db, beyondGodown), []);
 
   assert.equal(validateIssue(db, { ...ok, hawker_id: '' })[0].code, 'hawker');
   assert.equal(validateIssue(db, { ...ok, items: [] })[0].code, 'items');

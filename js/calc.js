@@ -94,7 +94,7 @@ export const pendingIssues = (db) => sortIssues(db.issues.filter((i) => i.status
  */
 export function stockMap(db, { excludeIssueId } = {}) {
   const m = new Map();
-  for (const p of db.products) m.set(p.id, { product: p, bought: 0, given: 0, returned: 0, stock: 0 });
+  for (const p of db.products) m.set(p.id, { product: p, bought: 0, given: 0, returned: 0, withHawkers: 0, stock: 0, totalStock: 0 });
   for (const s of db.stockIn) {
     const e = m.get(s.product_id);
     if (e) e.bought += num(s.qty);
@@ -106,9 +106,13 @@ export function stockMap(db, { excludeIssueId } = {}) {
       if (!e) continue;
       e.given += num(it.qty_given);
       if (iss.status === 'settled') e.returned += num(it.qty_returned);
+      else e.withHawkers += num(it.qty_given);
     }
   }
-  for (const e of m.values()) e.stock = e.bought - e.given + e.returned;
+  for (const e of m.values()) {
+    e.stock = e.bought - e.given + e.returned;
+    e.totalStock = Math.max(0, e.stock) + e.withHawkers;
+  }
   return m;
 }
 
@@ -388,7 +392,6 @@ export function validateIssue(db, form, { excludeId } = {}) {
   const items = form.items || [];
   if (!items.length) errors.push({ code: 'items' });
 
-  const avail = stockMap(db, { excludeIssueId: excludeId });
   const seen = new Set();
   for (const it of items) {
     const p = db.products.find((x) => x.id === it.product_id);
@@ -398,8 +401,6 @@ export function validateIssue(db, form, { excludeId } = {}) {
     const q = num(it.qty_given);
     if (!(q > 0) || !Number.isInteger(q)) {
       errors.push({ code: 'qty', name: p.name });
-    } else if (q > (avail.get(it.product_id)?.stock ?? 0)) {
-      errors.push({ code: 'stock', name: p.name, n: avail.get(it.product_id)?.stock ?? 0 });
     }
     if (num(it.price) < 0) errors.push({ code: 'price', name: p.name });
   }

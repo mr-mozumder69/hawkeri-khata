@@ -10,7 +10,7 @@ import { openProductForm, openStockInForm } from './forms.js';
 let tab = 'current';
 let query = '';
 
-const statusOf = (e) => (e.stock <= 0 ? 'out' : isLowStock(e) ? 'low' : 'ok');
+const statusOf = (e) => (e.totalStock <= 0 ? 'out' : e.totalStock <= num(e.product.min_stock) ? 'low' : 'ok');
 const statusText = (st) => t(st === 'out' ? 'stock_out' : st === 'low' ? 'stock_low' : 'stock_ok');
 
 function draw() {
@@ -30,10 +30,10 @@ function draw() {
               <span class="prod-ico ${st}">${icon('box', 20)}</span>
               <span class="row-main">
                 <b>${pick(e.product)}</b>
-                <small>${categoryName(e.product.category)} · ${money(e.product.sell_price)}</small>
+                <small>${categoryName(e.product.category)} · ${money(e.product.sell_price)}${e.withHawkers > 0 ? ` · ${t('st_hawkers')}: ${fmt(e.withHawkers)}` : ''}</small>
               </span>
               <span class="row-end">
-                <b class="qty ${st}">${fmt(e.stock)}</b>
+                <b class="qty ${st}">${fmt(e.totalStock)}</b>
                 <span class="chip ${st === 'ok' ? 'green' : st === 'low' ? 'amber' : 'red'}">${statusText(st)}</span>
               </span>
             </button>`;
@@ -89,9 +89,9 @@ function openProductSheet(pid) {
         </div>
         <div class="ps-stats">
           <div><small>${t('st_bought')}</small><b>${fmt(e.bought)}</b></div>
-          <div><small>${t('st_given')}</small><b>${fmt(e.given)}</b></div>
-          <div><small>${t('st_returned')}</small><b>${fmt(e.returned)}</b></div>
-          <div class="cur ${st}"><small>${t('st_current')}</small><b>${fmt(e.stock)}</b></div>
+          <div><small>${t('st_current')}</small><b>${fmt(Math.max(0, e.stock))}</b></div>
+          <div><small>${t('st_hawkers')}</small><b>${fmt(e.withHawkers)}</b></div>
+          <div class="cur ${st}"><small>${t('st_total')}</small><b>${fmt(e.totalStock)}</b></div>
         </div>
         <div class="row-2">
           <button type="button" class="btn tonal" data-act="edit">${icon('edit', 18)}${t('edit')}</button>
@@ -111,8 +111,8 @@ export default {
     tab = tb === 'purchases' ? 'purchases' : 'current';
     query = '';
     const entries = [...stockMap(state).values()];
-    const value = sum(entries, (e) => Math.max(0, e.stock) * num(e.product.cost_price));
-    const lowCount = entries.filter(isLowStock).length;
+    const value = sum(entries, (e) => Math.max(0, e.totalStock) * num(e.product.cost_price));
+    const lowCount = entries.filter((e) => e.totalStock <= num(e.product.min_stock)).length;
 
     return str(html`
       <div class="stock">

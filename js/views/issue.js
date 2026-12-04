@@ -87,13 +87,8 @@ function syncRow(i, fromInput = false) {
 
 function addProduct(pid) {
   const p = product(pid);
-  const a = available(pid);
-  if (a < 1) {
-    toast(t('err_stock', { name: pick(p), n: fmt(a) }), 'err');
-    return false;
-  }
   const it = form.items.find((x) => x.product_id === pid);
-  if (it) it.qty_given = Math.min(a, num(it.qty_given) + 1);
+  if (it) it.qty_given = num(it.qty_given) + 1;
   else form.items.push({ product_id: pid, qty_given: 1, qty_returned: 0, price: p.sell_price, cost: p.cost_price });
   return true;
 }
@@ -185,7 +180,7 @@ function openProductPicker() {
           const it = form.items.find((x) => x.product_id === p.id);
           const a = available(p.id);
           return html`
-            <div class="pick ${it ? 'on' : ''} ${a < 1 && !it ? 'off' : ''}">
+            <div class="pick ${it ? 'on' : ''}">
               <button type="button" class="pick-hit" data-act="toggle" data-id="${p.id}">
                 <span class="prod-ico ${a <= 0 ? 'out' : a <= num(p.min_stock) ? 'low' : ''}">${icon('box', 18)}</span>
                 <span class="pick-main"><b>${pick(p)}</b><small>${money(p.sell_price)} · ${t('stock_avail', { n: fmt(a) })}</small></span>
@@ -341,7 +336,7 @@ export default {
     on(scope, 'remove', (el) => { form.items.splice(+el.dataset.i, 1); renderItems(); });
     on(scope, 'inc', (el) => {
       const it = form.items[+el.dataset.i];
-      it.qty_given = Math.min(available(it.product_id), num(it.qty_given) + 1);
+      it.qty_given = num(it.qty_given) + 1;
       syncRow(+el.dataset.i);
     });
     on(scope, 'dec', (el) => {
