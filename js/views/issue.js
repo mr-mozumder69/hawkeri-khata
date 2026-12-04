@@ -315,6 +315,15 @@ export default {
 
         <div class="items" id="issue-items"></div>
 
+        ${state.products.length ? html`
+          <div class="quick-chips">
+            <small class="muted">${t('quick_add_prod')}:</small>
+            <div class="chip-wrap">
+              ${state.products.slice(0, 8).map((p) => html`
+                <button type="button" class="chip-btn" data-act="quick-add" data-id="${p.id}">+ ${pick(p)}</button>`)}
+            </div>
+          </div>` : ''}
+
         <button type="button" class="btn dashed block" data-act="add-product">${icon('plus', 20)}${t('add_product')}</button>
 
         <section class="sticky-bar">
@@ -332,6 +341,7 @@ export default {
 
     on(scope, 'date', (el) => { form.date = el.value; });
     on(scope, 'pick-hawker', openHawkerPicker);
+    on(scope, 'quick-add', (el) => { addProduct(el.dataset.id); renderItems(); });
     on(scope, 'add-product', openProductPicker);
     on(scope, 'remove', (el) => { form.items.splice(+el.dataset.i, 1); renderItems(); });
     on(scope, 'inc', (el) => {

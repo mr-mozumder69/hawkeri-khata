@@ -96,10 +96,17 @@ export function openProductForm({ product = null, onSaved } = {}) {
           </label>
         </div>
         <p class="field-hint" data-margin></p>
-        <label class="field">
-          <span class="field-label">${t('f_min_stock')}</span>
-          <input class="input" name="min" inputmode="numeric" value="${digits(product?.min_stock ?? 10)}" placeholder="১০">
-        </label>
+        <div class="${product ? '' : 'field-row'}">
+          <label class="field">
+            <span class="field-label">${t('f_min_stock')}</span>
+            <input class="input" name="min" inputmode="numeric" value="${digits(product?.min_stock ?? 10)}" placeholder="১০">
+          </label>
+          ${product ? '' : html`
+            <label class="field">
+              <span class="field-label">${t('f_init_stock')}</span>
+              <input class="input" name="initStock" inputmode="numeric" value="" placeholder="০">
+            </label>`}
+        </div>
         <p class="field-hint">${t('f_min_stock_hint')}</p>
         ${product ? html`<button type="button" class="btn danger-ghost" data-act="delete">${icon('trash', 18)}${t('delete_product')}</button>` : ''}
       </form>`,
@@ -131,6 +138,22 @@ export function openProductForm({ product = null, onSaved } = {}) {
       min_stock: Math.max(0, Math.round(parseNum(val(s, 'min')))),
     };
     await putProduct(rec);
+    if (!product) {
+      const initQty = Math.max(0, Math.round(parseNum(val(s, 'initStock'))));
+      if (initQty > 0) {
+        await putStockIn({
+          id: uid('si'),
+          date: todayISO(),
+          product_id: rec.id,
+          qty: initQty,
+          unit_cost: rec.cost_price,
+          transport: 0,
+          supplier: '',
+          note: '',
+          created_at: Date.now(),
+        });
+      }
+    }
     s.close();
     toast(t('product_saved'));
     onSaved && onSaved(rec);
