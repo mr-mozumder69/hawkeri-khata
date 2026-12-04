@@ -332,12 +332,12 @@ export const LedgerView = {
         if (plan.remainingItems.length) {
           await putIssue({
             id: uid('iss'),
-            date: todayISO(),
+            date: plan.pendingDate,
             hawker_id: id,
             van_fare: 0,
             other_expense: 0,
             status: 'pending',
-            note: '',
+            note: plan.pendingNote || '',
             created_at: now + 1,
             items: plan.remainingItems,
           });

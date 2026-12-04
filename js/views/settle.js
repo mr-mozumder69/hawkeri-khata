@@ -167,7 +167,7 @@ export const SettleView = {
 
   render({ id }) {
     const issue = state.issues.find((i) => i.id === id);
-    if (!issue) return str(notFound());
+    if (!issue) { S = null; return str(notFound()); }
 
     const settled = issue.status === 'settled';
     const h = hawker(issue.hawker_id);
@@ -257,6 +257,8 @@ export const SettleView = {
   },
 
   mount(root, params, scope) {
+    on(scope, 'go-home', () => navigate('/home'));
+    if (!S) return;
     // A pending issue starts with "today's amount paid in full".
     if (S.paid === null) setPaid(calc().net);
     refresh();

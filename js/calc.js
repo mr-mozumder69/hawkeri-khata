@@ -232,8 +232,12 @@ export function hawkerProducts(db, hawkerId) {
 export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(), van = 0, other = 0, note = '' } = {}) {
   const pending = db.issues.filter((i) => i.hawker_id === hawkerId && i.status !== 'settled');
   const byProd = new Map();
+  let pendingDate = date;
+  const notes = [];
 
   for (const iss of pending) {
+    if (iss.date && iss.date < pendingDate) pendingDate = iss.date;
+    if (iss.note && !notes.includes(iss.note)) notes.push(iss.note);
     for (const it of iss.items || []) {
       const q = num(it.qty_given);
       if (q <= 0) continue;
@@ -301,6 +305,8 @@ export function buildHawkerSalePlan(db, hawkerId, salesMap, { date = todayISO(),
     removePendingIds: pending.map((i) => i.id),
     settledIssue,
     remainingItems,
+    pendingDate: pending.length ? pendingDate : date,
+    pendingNote: notes.join(' · '),
     totals,
   };
 }

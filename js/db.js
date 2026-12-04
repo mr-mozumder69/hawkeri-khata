@@ -152,12 +152,25 @@ export async function saveSettings(patch) {
 
 /* --------------------------------------------------------------- products */
 
+const recordTombstone = (id) => {
+  if (!id) return;
+  const map = { ...(state.settings.tombstones || {}), [id]: Date.now() };
+  const keys = Object.keys(map);
+  if (keys.length > 500) {
+    keys.sort((a, b) => map[a] - map[b]);
+    for (let i = 0; i < keys.length - 500; i++) delete map[keys[i]];
+  }
+  state.settings.tombstones = map;
+  persistSettings().catch(() => {});
+};
+
 export async function putProduct(product) {
-  const i = state.products.findIndex((x) => x.id === product.id);
-  if (i >= 0) state.products[i] = product; else state.products.push(product);
-  await write(backend.put('products', product));
+  const rec = { ...product, updated_at: Date.now() };
+  const i = state.products.findIndex((x) => x.id === rec.id);
+  if (i >= 0) state.products[i] = rec; else state.products.push(rec);
+  await write(backend.put('products', rec));
   notifyChange();
-  return product;
+  return rec;
 }
 
 export const productInUse = (productId) =>
@@ -166,33 +179,37 @@ export const productInUse = (productId) =>
 export async function deleteProduct(id) {
   state.products = state.products.filter((x) => x.id !== id);
   await write(backend.del('products', id));
+  recordTombstone(id);
   notifyChange();
 }
 
 /* ---------------------------------------------------------------- stock in */
 
 export async function putStockIn(rec) {
-  const i = state.stockIn.findIndex((x) => x.id === rec.id);
-  if (i >= 0) state.stockIn[i] = rec; else state.stockIn.push(rec);
-  await write(backend.put('stockIn', rec));
+  const item = { ...rec, updated_at: Date.now() };
+  const i = state.stockIn.findIndex((x) => x.id === item.id);
+  if (i >= 0) state.stockIn[i] = item; else state.stockIn.push(item);
+  await write(backend.put('stockIn', item));
   notifyChange();
-  return rec;
+  return item;
 }
 
 export async function deleteStockIn(id) {
   state.stockIn = state.stockIn.filter((x) => x.id !== id);
   await write(backend.del('stockIn', id));
+  recordTombstone(id);
   notifyChange();
 }
 
 /* ----------------------------------------------------------------- hawkers */
 
 export async function putHawker(hawker) {
-  const i = state.hawkers.findIndex((x) => x.id === hawker.id);
-  if (i >= 0) state.hawkers[i] = hawker; else state.hawkers.push(hawker);
-  await write(backend.put('hawkers', hawker));
+  const rec = { ...hawker, updated_at: Date.now() };
+  const i = state.hawkers.findIndex((x) => x.id === rec.id);
+  if (i >= 0) state.hawkers[i] = rec; else state.hawkers.push(rec);
+  await write(backend.put('hawkers', rec));
   notifyChange();
-  return hawker;
+  return rec;
 }
 
 export const hawkerInUse = (hawkerId) =>
@@ -201,17 +218,19 @@ export const hawkerInUse = (hawkerId) =>
 export async function deleteHawker(id) {
   state.hawkers = state.hawkers.filter((x) => x.id !== id);
   await write(backend.del('hawkers', id));
+  recordTombstone(id);
   notifyChange();
 }
 
 /* ------------------------------------------------------------------ issues */
 
 export async function putIssue(issue) {
-  const i = state.issues.findIndex((x) => x.id === issue.id);
-  if (i >= 0) state.issues[i] = issue; else state.issues.push(issue);
-  await write(backend.put('issues', issue));
+  const rec = { ...issue, updated_at: Date.now() };
+  const i = state.issues.findIndex((x) => x.id === rec.id);
+  if (i >= 0) state.issues[i] = rec; else state.issues.push(rec);
+  await write(backend.put('issues', rec));
   notifyChange();
-  return issue;
+  return rec;
 }
 
 export async function deleteIssue(id) {
@@ -219,23 +238,29 @@ export async function deleteIssue(id) {
   state.issues = state.issues.filter((x) => x.id !== id);
   state.payments = state.payments.filter((p) => p.issue_id !== id);
   await write(backend.del('issues', id));
-  for (const p of linked) await write(backend.del('payments', p.id));
+  recordTombstone(id);
+  for (const p of linked) {
+    await write(backend.del('payments', p.id));
+    recordTombstone(p.id);
+  }
   notifyChange();
 }
 
 /* ---------------------------------------------------------------- payments */
 
 export async function putPayment(payment) {
-  const i = state.payments.findIndex((x) => x.id === payment.id);
-  if (i >= 0) state.payments[i] = payment; else state.payments.push(payment);
-  await write(backend.put('payments', payment));
+  const rec = { ...payment, updated_at: Date.now() };
+  const i = state.payments.findIndex((x) => x.id === rec.id);
+  if (i >= 0) state.payments[i] = rec; else state.payments.push(rec);
+  await write(backend.put('payments', rec));
   notifyChange();
-  return payment;
+  return rec;
 }
 
 export async function deletePayment(id) {
   state.payments = state.payments.filter((x) => x.id !== id);
   await write(backend.del('payments', id));
+  recordTombstone(id);
   notifyChange();
 }
 

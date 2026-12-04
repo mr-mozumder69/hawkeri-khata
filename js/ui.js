@@ -211,7 +211,7 @@ export function countUp(el, to, format, ms = 750) {
   if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const start = performance.now();
   const tick = (now) => {
-    const p = Math.min(1, (now - start) / ms);
+    const p = Math.min(1, Math.max(0, (now - start) / ms));
     const v = to * (1 - Math.pow(1 - p, 3));
     el.textContent = format(p < 1 ? Math.round(v) : v); // no fractions while counting
     if (p < 1) requestAnimationFrame(tick);

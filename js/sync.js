@@ -1,8 +1,10 @@
 // Real-time multi-device cloud sync via Firebase Realtime Database REST + SSE.
-// Works 100% offline-first: local edits save to IndexedDB immediately, queue when
-// offline, and auto-sync to all connected phones as soon as internet is available.
+// Works 100% offline-first with record-level merge so concurrent offline edits on
+// 2–3 phones are combined instead of silently overwriting each other.
 
 import { state, uid, saveSettings, exportAll, applyRemoteSync, onDataChange } from './db.js';
+
+const STORES = ['products', 'stockIn', 'hawkers', 'issues', 'payments'];
 
 let pushTimer = null;
 let es = null;
@@ -21,16 +23,20 @@ const getDeviceId = async () => {
   return id;
 };
 
-const endpoint = (url, key) => {
-  const raw = String(url || '').trim();
-  const cleanKey = encodeURIComponent(String(key || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_'));
-  if (!raw || !cleanKey) return '';
+export const isValidFirebaseUrl = (url) => {
   try {
-    const origin = new URL(raw).origin;
-    return `${origin}/hawkeri-khata/${cleanKey}.json`;
+    const u = new URL(String(url || '').trim());
+    return u.protocol === 'https:' && (u.hostname.endsWith('.firebaseio.com') || u.hostname.endsWith('.firebasedatabase.app'));
   } catch {
-    return '';
+    return false;
   }
+};
+
+const endpoint = (url, key) => {
+  if (!isValidFirebaseUrl(url)) return '';
+  const cleanKey = encodeURIComponent(String(key || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_'));
+  if (!cleanKey) return '';
+  return `${new URL(String(url).trim()).origin}/hawkeri-khata/${cleanKey}.json`;
 };
 
 export const isSyncEnabled = () => Boolean(endpoint(state.settings.syncUrl, state.settings.syncKey));
@@ -39,6 +45,30 @@ function setStatus(st, err = '') {
   syncStatus.state = st;
   syncStatus.error = err;
   onUpdateCb && onUpdateCb('status');
+}
+
+const recTs = (r) => Number(r?.updated_at || r?.settled_at || r?.created_at || 0);
+
+/** Merge local and remote snapshots record-by-record by id + tombstones. */
+function mergeSnapshots(local, remote) {
+  const tombstones = { ...(local.tombstones || {}), ...(remote.tombstones || {}) };
+  for (const id of Object.keys(tombstones)) {
+    tombstones[id] = Math.max(Number(local.tombstones?.[id] || 0), Number(remote.tombstones?.[id] || 0));
+  }
+  const merged = { app: 'hawkeri-khata', version: 1, tombstones };
+  for (const store of STORES) {
+    const byId = new Map();
+    for (const r of remote[store] || []) {
+      if (r && r.id) byId.set(r.id, r);
+    }
+    for (const r of local[store] || []) {
+      if (!r || !r.id) continue;
+      const prev = byId.get(r.id);
+      if (!prev || recTs(r) >= recTs(prev)) byId.set(r.id, r);
+    }
+    merged[store] = [...byId.values()].filter((r) => !(tombstones[r.id] && tombstones[r.id] > recTs(r)));
+  }
+  return merged;
 }
 
 export async function pushNow() {
@@ -52,10 +82,28 @@ export async function pushNow() {
   setStatus('syncing');
   try {
     const deviceId = await getDeviceId();
-    const updatedAt = Math.max(Date.now(), state.settings.dataUpdatedAt || 0);
+    // Pull remote first to merge any concurrent offline edits from other phones
+    let localSnap = { ...exportAll(), tombstones: state.settings.tombstones || {} };
+    let merged = localSnap;
+    const getRes = await fetch(url, { cache: 'no-store' });
+    if (getRes.ok) {
+      const remote = await getRes.json();
+      if (remote && remote.app === 'hawkeri-khata' && remote.device_id !== deviceId) {
+        merged = mergeSnapshots(localSnap, remote);
+        await applyRemoteSync(merged);
+        await saveSettings({ tombstones: merged.tombstones });
+        onUpdateCb && onUpdateCb('data');
+      }
+    }
+
+    const rev = uid('rev');
     const payload = {
-      ...exportAll(),
-      updated_at: updatedAt,
+      ...merged,
+      settings: exportAll().settings,
+      exported_at: new Date().toISOString(),
+      updated_at: Date.now(),
+      server_ts: { '.sv': 'timestamp' },
+      rev,
       device_id: deviceId,
     };
     const res = await fetch(url, {
@@ -64,7 +112,7 @@ export async function pushNow() {
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    await saveSettings({ syncDirty: false, lastSyncAt: Date.now(), dataUpdatedAt: updatedAt });
+    await saveSettings({ syncDirty: false, lastSyncAt: Date.now(), lastRemoteRev: rev });
     setStatus('ok');
     return true;
   } catch (err) {
@@ -77,7 +125,7 @@ export async function pushNow() {
 
 export function schedulePush() {
   if (!isSyncEnabled()) return;
-  saveSettings({ syncDirty: true, dataUpdatedAt: Date.now() }).catch(() => {});
+  saveSettings({ syncDirty: true }).catch(() => {});
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => { pushNow(); }, 1000);
 }
@@ -86,12 +134,15 @@ async function handleRemote(data) {
   if (!data || data.app !== 'hawkeri-khata') return false;
   const deviceId = await getDeviceId();
   if (data.device_id === deviceId) return false;
-  const remoteTs = Number(data.updated_at || 0);
-  const localTs = Number(state.settings.dataUpdatedAt || 0);
-  if (remoteTs && localTs && remoteTs <= localTs && !state.settings.syncForcePull) return false;
-  await applyRemoteSync(data);
+  const rev = data.rev || `${data.server_ts || data.updated_at || 0}:${data.device_id || ''}`;
+  if (rev && rev === state.settings.lastRemoteRev && !state.settings.syncForcePull) return false;
+
+  const localSnap = { ...exportAll(), tombstones: state.settings.tombstones || {} };
+  const merged = state.settings.syncForcePull ? data : mergeSnapshots(localSnap, data);
+  await applyRemoteSync(merged);
   await saveSettings({
-    dataUpdatedAt: remoteTs || Date.now(),
+    tombstones: merged.tombstones || data.tombstones || {},
+    lastRemoteRev: rev,
     lastSyncAt: Date.now(),
     syncDirty: false,
     syncForcePull: false,
@@ -113,10 +164,7 @@ export async function pullNow({ force = false } = {}) {
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    if (!data) {
-      // Remote is empty — push our current local data up.
-      return await pushNow();
-    }
+    if (!data) return await pushNow();
     if (force) await saveSettings({ syncForcePull: true });
     await handleRemote(data);
     setStatus('ok');
@@ -169,7 +217,7 @@ export async function connectSync(syncUrl, syncKey) {
 export async function disconnectSync() {
   clearTimeout(pushTimer);
   stopLiveStream();
-  await saveSettings({ syncUrl: '', syncKey: '', syncDirty: false });
+  await saveSettings({ syncUrl: '', syncKey: '', syncDirty: false, lastRemoteRev: '' });
   setStatus('off');
 }
 

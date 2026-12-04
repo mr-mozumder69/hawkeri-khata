@@ -319,7 +319,7 @@ export default {
           <div class="quick-chips">
             <small class="muted">${t('quick_add_prod')}:</small>
             <div class="chip-wrap">
-              ${state.products.slice(0, 8).map((p) => html`
+              ${state.products.map((p) => html`
                 <button type="button" class="chip-btn" data-act="quick-add" data-id="${p.id}">+ ${pick(p)}</button>`)}
             </div>
           </div>` : ''}

@@ -213,16 +213,18 @@ test('hawkerProducts tracks given, sold, returned, and inHand separately per haw
   );
 });
 
-test('buildHawkerSalePlan: 100 in hand, sell 10 -> 90 stay with hawker and stock stays exact', () => {
+test('buildHawkerSalePlan: 100 in hand, sell 10 -> 90 stay with hawker, original date & stock stay exact', () => {
   const db = shop();
   db.issues.push({
-    id: 'i1', date: iso(-1), hawker_id: 'h1', status: 'pending', van_fare: 0, other_expense: 0,
+    id: 'i1', date: iso(-1), hawker_id: 'h1', status: 'pending', van_fare: 0, other_expense: 0, note: 'সকালের মাল',
     items: [{ product_id: 'p1', qty_given: 100, qty_returned: 0, price: 250, cost: 180 }],
   });
 
   const plan = buildHawkerSalePlan(db, 'h1', { p1: 10 }, { date: iso(0), van: 50 });
   assert.equal(plan.errors.length, 0);
   assert.deepEqual(plan.removePendingIds, ['i1']);
+  assert.equal(plan.pendingDate, iso(-1));
+  assert.equal(plan.pendingNote, 'সকালের মাল');
   assert.equal(plan.totals.soldQty, 10);
   assert.equal(plan.totals.net, 2450); // 10 * 250 - 50
   assert.equal(plan.remainingItems.length, 1);

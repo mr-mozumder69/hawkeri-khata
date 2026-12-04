@@ -8,7 +8,7 @@ import { setLanguage, setTheme } from '../prefs.js';
 import { openPinSetup, openPinDisable } from '../lock.js';
 import { pwa, installApp } from '../pwa.js';
 import { todayISO } from '../calc.js';
-import { syncStatus, isSyncEnabled, connectSync, disconnectSync, pullNow, pushNow } from '../sync.js';
+import { syncStatus, isSyncEnabled, isValidFirebaseUrl, connectSync, disconnectSync, pullNow, pushNow } from '../sync.js';
 
 const STORAGE_LABEL = { idb: 'storage_idb', local: 'storage_local_ls', memory: 'storage_memory' };
 export const APP_VERSION = '1.0.0';
@@ -47,10 +47,11 @@ function openSyncSheet() {
   on(sh.scope, 'save-sync', async () => {
     const syncUrl = sh.el.querySelector('[name=syncUrl]').value.trim();
     const syncKey = sh.el.querySelector('[name=syncKey]').value.trim();
-    if (!/^https:\/\/.+\.firebaseio\.com\/?$/i.test(syncUrl) && !/^https:\/\/.+\.firebasedatabase\.app\/?$/i.test(syncUrl)) {
-      if (!/^https:\/\/.+/i.test(syncUrl) || !syncKey) return toast(t('sync_invalid'), 'err');
+    if (!isValidFirebaseUrl(syncUrl) || !syncKey) return toast(t('sync_invalid'), 'err');
+    if (!enabled && !s.demo && (state.products.length || state.hawkers.length || state.issues.length)) {
+      const ok = await confirmDialog({ title: t('sync_confirm_title'), text: t('sync_confirm_text'), yes: t('sync_setup') });
+      if (!ok) return;
     }
-    if (!syncKey) return toast(t('sync_invalid'), 'err');
     sh.close();
     const ok = await connectSync(syncUrl, syncKey);
     toast(ok ? t('sync_saved') : t('sync_offline'), ok ? 'ok' : '');
