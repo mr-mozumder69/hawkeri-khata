@@ -222,7 +222,7 @@ export const LedgerView = {
             </div>
             <div class="hs-foot">
               <div>
-                <small>${t('sales_amount')}</small>
+                <small>${t('today_receivable')}</small>
                 <b data-sale-total>${money(0)}</b>
               </div>
               <button type="button" class="btn primary" data-act="save-sale">${icon('check', 18)}${t('save_sale')}</button>
@@ -305,7 +305,9 @@ export const LedgerView = {
     });
     on(scope, 'sale-qty', () => updateSaleUI());
     on(scope, 'sale-van', () => updateSaleUI());
+    let savingSale = false;
     on(scope, 'save-sale', async () => {
+      if (savingSale) return;
       const box = root.querySelector('[data-sale-box]');
       if (!box) return;
       const salesMap = {};
@@ -321,28 +323,33 @@ export const LedgerView = {
         const p = product(e.product_id);
         return toast(t('err_sale_max', { name: p ? pick(p) : '', n: fmt(e.max) }), 'err');
       }
-      for (const oldId of plan.removePendingIds) await deleteIssue(oldId);
-      const now = Date.now();
-      const settledId = uid('iss');
-      await putIssue({ id: settledId, created_at: now, settled_at: now, ...plan.settledIssue });
-      if (plan.remainingItems.length) {
-        await putIssue({
-          id: uid('iss'),
-          date: todayISO(),
-          hawker_id: id,
-          van_fare: 0,
-          other_expense: 0,
-          status: 'pending',
-          note: '',
-          created_at: now + 1,
-          items: plan.remainingItems,
-        });
+      savingSale = true;
+      try {
+        for (const oldId of plan.removePendingIds) await deleteIssue(oldId);
+        const now = Date.now();
+        const settledId = uid('iss');
+        await putIssue({ id: settledId, created_at: now, settled_at: now, ...plan.settledIssue });
+        if (plan.remainingItems.length) {
+          await putIssue({
+            id: uid('iss'),
+            date: todayISO(),
+            hawker_id: id,
+            van_fare: 0,
+            other_expense: 0,
+            status: 'pending',
+            note: '',
+            created_at: now + 1,
+            items: plan.remainingItems,
+          });
+        }
+        if (paid > 0) {
+          await putPayment({ id: uid('pay'), hawker_id: id, date: todayISO(), amount: paid, issue_id: settledId, note: '', created_at: now + 2 });
+        }
+        toast(t('sale_saved'));
+        refresh();
+      } finally {
+        savingSale = false;
       }
-      if (paid > 0) {
-        await putPayment({ id: uid('pay'), hawker_id: id, date: todayISO(), amount: paid, issue_id: settledId, note: '', created_at: now + 2 });
-      }
-      toast(t('sale_saved'));
-      refresh();
     });
 
     on(scope, 'issue', () => navigate('/issue?hawker=' + id));
