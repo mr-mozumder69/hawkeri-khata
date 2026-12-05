@@ -6,7 +6,7 @@ import {
   issueTotals, stockMap, hawkerDue, hawkerLedger, hawkerProducts, buildHawkerSalePlan, previousDue, buildReport, lastNDays,
   validateIssue, validateSettlement, rangeFor, addDays, lowStockList, lastVanFare, totalDue,
 } from '../js/calc.js';
-import { isValidFirebaseUrl, mergeSnapshots } from '../js/sync.js';
+import { isValidFirebaseUrl, mergeSnapshots, localOnlyCounts, snapshotIsMerged } from '../js/sync.js';
 import { D } from '../js/i18n.js';
 
 const iso = (n) => addDays('2026-12-04', n);
@@ -305,4 +305,59 @@ test('A8: every t() literal key in js/ exists in both D.bn and D.en', () => {
     assert.ok(k in D.bn, `Missing bn key: ${k}`);
     assert.ok(k in D.en, `Missing en key: ${k}`);
   }
+});
+
+test('G3: mergeSnapshots clamps future timestamps (clock skew protection)', () => {
+  const now = Date.now();
+  const future = now + 60 * 60 * 1000; // 1 hour ahead
+  const local = {
+    products: [{ id: 'p1', name: 'Old', updated_at: now }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+    tombstones: {},
+  };
+  const remote = {
+    products: [{ id: 'p1', name: 'FastClock', updated_at: future }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+    tombstones: {},
+  };
+  const merged = mergeSnapshots(local, remote);
+  // Future timestamp should be clamped to now + 5min, so local (now) should win
+  assert.equal(merged.products[0].name, 'Old');
+});
+
+test('A2 ext: localOnlyCounts detects records only in local', () => {
+  const local = {
+    products: [{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+  };
+  const remote = {
+    products: [{ id: 'p1', name: 'A2' }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+  };
+  const counts = localOnlyCounts(local, remote);
+  assert.equal(counts.products, 1); // p2 is local-only
+  assert.equal(counts.stockIn, 0);
+  assert.equal(counts.hawkers, 0);
+  assert.equal(counts.issues, 0);
+  assert.equal(counts.payments, 0);
+});
+
+test('A2 ext: snapshotIsMerged detects differences', () => {
+  const local = {
+    products: [{ id: 'p1', name: 'A' }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+    tombstones: {},
+  };
+  const mergedSame = {
+    products: [{ id: 'p1', name: 'A' }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+    tombstones: {},
+  };
+  const mergedDiff = {
+    products: [{ id: 'p1', name: 'B' }],
+    stockIn: [], hawkers: [], issues: [], payments: [],
+    tombstones: {},
+  };
+  assert.ok(snapshotIsMerged(local, mergedSame));
+  assert.ok(!snapshotIsMerged(local, mergedDiff));
 });

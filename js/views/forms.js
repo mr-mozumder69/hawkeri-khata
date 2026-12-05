@@ -70,7 +70,7 @@ export function openHawkerForm({ hawker = null, onSaved } = {}) {
 
 /* ---------------------------------------------------------------- product */
 
-export function openProductForm({ product = null, onSaved } = {}) {
+export function openProductForm({ product = null, onSaved, allowOpeningStock = true } = {}) {
   const s = openSheet({
     title: product ? t('product_edit') : t('product_new'),
     body: html`
@@ -101,11 +101,11 @@ export function openProductForm({ product = null, onSaved } = {}) {
             <span class="field-label">${t('f_min_stock')}</span>
             <input class="input" name="min" inputmode="numeric" value="${digits(product?.min_stock ?? 10)}" placeholder="১০">
           </label>
-          ${product ? '' : html`
+          ${product ? '' : allowOpeningStock ? html`
             <label class="field">
               <span class="field-label">${t('f_init_stock')}</span>
               <input class="input" name="initStock" inputmode="numeric" value="" placeholder="০">
-            </label>`}
+            </label>` : ''}
         </div>
         <p class="field-hint">${t('f_min_stock_hint')}</p>
         ${product ? html`<button type="button" class="btn danger-ghost" data-act="delete">${icon('trash', 18)}${t('delete_product')}</button>` : ''}
@@ -139,7 +139,7 @@ export function openProductForm({ product = null, onSaved } = {}) {
     };
     await putProduct(rec);
     if (!product) {
-      const initQty = Math.max(0, Math.round(parseNum(val(s, 'initStock'))));
+      const initQty = allowOpeningStock ? Math.max(0, Math.round(parseNum(val(s, 'initStock')))) : 0;
       if (initQty > 0) {
         await putStockIn({
           id: uid('si'),

@@ -366,13 +366,11 @@ export const SettleView = {
       S.van = num(el.dataset.v);
       const inp = document.querySelector('[data-input="van"]');
       if (inp) inp.value = digits(S.van);
-      if (!S.paidTouched) setPaid(Math.max(0, calc().total));
       refresh();
     });
 
     const expense = (key, el) => {
       S[key] = Math.max(0, parseNum(el.value));
-      if (!S.paidTouched) setPaid(calc().net); // keep "full payment" in sync until the user edits it
       refresh();
     };
     on(scope, 'van', (el) => expense('van', el));

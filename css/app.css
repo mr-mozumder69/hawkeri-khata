@@ -436,7 +436,7 @@ select.input {
   position: fixed; left: 0; right: 0; z-index: 80;
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
-  padding: 0 16px; pointer-events: none;
+  padding: 0 16px; pointer-events: auto;
 }
 .toast {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%;

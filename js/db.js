@@ -95,6 +95,9 @@ const changeListeners = new Set();
 export const onDataChange = (fn) => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
 const notifyChange = () => { for (const fn of changeListeners) fn(); };
 
+/** Current timestamp, adjusted by the learned clock offset (0 until first sync). */
+export const recordNow = () => Date.now() + Number(state.settings.syncClockOffset || 0);
+
 async function write(promise) {
   try {
     await promise;
@@ -154,7 +157,7 @@ export async function saveSettings(patch) {
 
 const recordTombstone = (id) => {
   if (!id) return;
-  const map = { ...(state.settings.tombstones || {}), [id]: Date.now() };
+  const map = { ...(state.settings.tombstones || {}), [id]: recordNow() };
   const keys = Object.keys(map);
   if (keys.length > 500) {
     keys.sort((a, b) => map[a] - map[b]);
@@ -165,7 +168,7 @@ const recordTombstone = (id) => {
 };
 
 export async function putProduct(product) {
-  const rec = { ...product, updated_at: Date.now() };
+  const rec = { ...product, updated_at: recordNow() };
   const i = state.products.findIndex((x) => x.id === rec.id);
   if (i >= 0) state.products[i] = rec; else state.products.push(rec);
   await write(backend.put('products', rec));
@@ -186,7 +189,7 @@ export async function deleteProduct(id) {
 /* ---------------------------------------------------------------- stock in */
 
 export async function putStockIn(rec) {
-  const item = { ...rec, updated_at: Date.now() };
+  const item = { ...rec, updated_at: recordNow() };
   const i = state.stockIn.findIndex((x) => x.id === item.id);
   if (i >= 0) state.stockIn[i] = item; else state.stockIn.push(item);
   await write(backend.put('stockIn', item));
@@ -204,7 +207,7 @@ export async function deleteStockIn(id) {
 /* ----------------------------------------------------------------- hawkers */
 
 export async function putHawker(hawker) {
-  const rec = { ...hawker, updated_at: Date.now() };
+  const rec = { ...hawker, updated_at: recordNow() };
   const i = state.hawkers.findIndex((x) => x.id === rec.id);
   if (i >= 0) state.hawkers[i] = rec; else state.hawkers.push(rec);
   await write(backend.put('hawkers', rec));
@@ -225,7 +228,7 @@ export async function deleteHawker(id) {
 /* ------------------------------------------------------------------ issues */
 
 export async function putIssue(issue) {
-  const rec = { ...issue, updated_at: Date.now() };
+  const rec = { ...issue, updated_at: recordNow() };
   const i = state.issues.findIndex((x) => x.id === rec.id);
   if (i >= 0) state.issues[i] = rec; else state.issues.push(rec);
   await write(backend.put('issues', rec));
@@ -249,7 +252,7 @@ export async function deleteIssue(id) {
 /* ---------------------------------------------------------------- payments */
 
 export async function putPayment(payment) {
-  const rec = { ...payment, updated_at: Date.now() };
+  const rec = { ...payment, updated_at: recordNow() };
   const i = state.payments.findIndex((x) => x.id === rec.id);
   if (i >= 0) state.payments[i] = rec; else state.payments.push(rec);
   await write(backend.put('payments', rec));

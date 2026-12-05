@@ -193,6 +193,7 @@ function openProductPicker() {
   if (!state.products.length) {
     toast(t('no_products'), 'err');
     return openProductForm({
+      allowOpeningStock: false,
       onSaved: () => {
         avail = stockMap(state, { excludeIssueId: form.id });
         openProductPicker();
@@ -263,6 +264,7 @@ function openProductPicker() {
   on(s.scope, 'new-product', () => {
     s.close();
     openProductForm({
+      allowOpeningStock: false,
       onSaved: (p) => {
         if (p) {
           avail = stockMap(state, { excludeIssueId: form.id });

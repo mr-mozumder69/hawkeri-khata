@@ -131,10 +131,29 @@ async function boot() {
   $('app').hidden = false;
   $('boot')?.remove();
   renderRoute();
+  let pendingSyncRefresh = false;
+  const hasFocusedInput = () => {
+    const active = document.activeElement;
+    return Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable) && active.closest('#outlet'));
+  };
   initSync((kind) => {
-    if (kind === 'data') refresh();
-    else if (kind === 'status' && location.hash === '#/settings') refresh();
+    if (kind === 'status' && location.hash === '#/settings') { refresh(); return; }
+    if (kind !== 'data') return;
+    if (hasFocusedInput()) {
+      pendingSyncRefresh = true;
+      // Non-blocking banner handled by views; just mark dirty
+      return;
+    }
+    pendingSyncRefresh = false;
+    refresh();
   });
+  // Re-apply pending refresh when the user leaves the field / navigates
+  document.addEventListener('blur', (e) => {
+    if (pendingSyncRefresh && e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      // small delay to let the blur settle, then refresh if nothing else is focused
+      setTimeout(() => { if (!hasFocusedInput() && pendingSyncRefresh) { pendingSyncRefresh = false; refresh(); } }, 150);
+    }
+  }, true);
   if (state.settings.pin) showLock();
 
   // Lock again after the app has been in the background for a while.

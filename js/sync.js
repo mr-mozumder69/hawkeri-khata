@@ -3,6 +3,8 @@
 // 2–3 phones are combined instead of silently overwriting each other.
 
 import { state, uid, saveSettings, exportAll, applyRemoteSync, onDataChange } from './db.js';
+import { t } from './i18n.js';
+import { openSheet, on, toast, confirmDialog } from './ui.js';
 
 const STORES = ['products', 'stockIn', 'hawkers', 'issues', 'payments'];
 
@@ -49,7 +51,11 @@ function setStatus(st, err = '') {
   onUpdateCb && onUpdateCb('status');
 }
 
-const recTs = (r) => Number(r?.updated_at || r?.settled_at || r?.created_at || 0);
+const recTs = (r) => {
+  const t = Number(r?.updated_at || r?.settled_at || r?.created_at || 0);
+  // Never trust a timestamp in the future (clock skew protection) — cap at now
+  return Math.min(t, Date.now());
+};
 
 /** Merge local and remote snapshots record-by-record by id + tombstones. */
 export function mergeSnapshots(local, remote) {
@@ -73,6 +79,34 @@ export function mergeSnapshots(local, remote) {
   return merged;
 }
 
+/** Count records present locally but missing from remote (per store). */
+export function localOnlyCounts(local, remote) {
+  const counts = {};
+  for (const store of STORES) {
+    const remoteIds = new Set((remote[store] || []).map((r) => r && r.id).filter(Boolean));
+    const localIds = (local[store] || []).map((r) => r && r.id).filter(Boolean);
+    counts[store] = localIds.filter((id) => !remoteIds.has(id)).length;
+  }
+  return counts;
+}
+
+/** Check whether merged snapshot actually differs from local data. */
+export function snapshotIsMerged(local, merged) {
+  for (const store of STORES) {
+    const localIds = new Set((local[store] || []).map((r) => r && r.id).filter(Boolean));
+    const mergedIds = new Set((merged[store] || []).map((r) => r && r.id).filter(Boolean));
+    if (localIds.size !== mergedIds.size) return false;
+    const mergedById = new Map((merged[store] || []).map((r) => [r && r.id, r]));
+    for (const id of localIds) {
+      if (!mergedById.has(id)) return false;
+      const localRec = (local[store] || []).find((r) => r && r.id === id);
+      const mergedRec = mergedById.get(id);
+      if (JSON.stringify(localRec) !== JSON.stringify(mergedRec)) return false;
+    }
+  }
+  return JSON.stringify(local.tombstones || {}) === JSON.stringify(merged.tombstones || {});
+}
+
 export async function pushNow() {
   const url = endpoint(state.settings.syncUrl, state.settings.syncKey);
   if (!url || pushing) return false;
@@ -84,9 +118,10 @@ export async function pushNow() {
   setStatus('syncing');
   try {
     const deviceId = await getDeviceId();
-    // Pull remote first to merge any concurrent offline edits from other phones
     let localSnap = { ...exportAll(), tombstones: state.settings.tombstones || {} };
     let merged = localSnap;
+
+    // Pull remote first to merge any concurrent offline edits from other phones
     const getRes = await fetch(url, { cache: 'no-store' });
     if (getRes.ok) {
       const remote = await getRes.json();
@@ -94,10 +129,13 @@ export async function pushNow() {
         merged = mergeSnapshots(localSnap, remote);
         await applyRemoteSync(merged);
         await saveSettings({ tombstones: merged.tombstones });
-        onUpdateCb && onUpdateCb('data');
+        if (!snapshotIsMerged(localSnap, merged)) onUpdateCb && onUpdateCb('data');
       }
     }
 
+    // Retry loop: after PUT, re-read the cloud and push again while any local
+    // record is missing or the cloud changed. Closes the race when two phones
+    // come back online at the same moment.
     const rev = uid('rev');
     const payload = {
       ...merged,
@@ -108,12 +146,48 @@ export async function pushNow() {
       rev,
       device_id: deviceId,
     };
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    // Verify: re-read cloud and retry while any local record is missing
+    let attempts = 0;
+    const maxAttempts = 5;
+    while (attempts < maxAttempts) {
+      attempts++;
+      const verifyRes = await fetch(url, { cache: 'no-store' });
+      if (!verifyRes.ok) break;
+      const cloud = await verifyRes.json();
+      if (!cloud || cloud.app !== 'hawkeri-khata') break;
+      const counts = localOnlyCounts({ ...exportAll(), tombstones: state.settings.tombstones || {} }, cloud);
+      const totalMissing = Object.values(counts).reduce((a, b) => a + b, 0);
+      if (totalMissing === 0) break;
+      // Some local records are missing from cloud — merge and push again
+      const localSnap2 = { ...exportAll(), tombstones: state.settings.tombstones || {} };
+      merged = mergeSnapshots(localSnap2, cloud);
+      await applyRemoteSync(merged);
+      await saveSettings({ tombstones: merged.tombstones });
+      if (!snapshotIsMerged(localSnap2, merged)) onUpdateCb && onUpdateCb('data');
+      const payload2 = {
+        ...merged,
+        settings: exportAll().settings,
+        exported_at: new Date().toISOString(),
+        updated_at: Date.now(),
+        server_ts: { '.sv': 'timestamp' },
+        rev: uid('rev'),
+        device_id: deviceId,
+      };
+      res = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload2),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    }
+
     await saveSettings({ syncDirty: false, lastSyncAt: Date.now(), lastRemoteRev: rev });
     setStatus('ok');
     return true;
@@ -167,6 +241,28 @@ export async function pullNow({ force = false } = {}) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data) return await pushNow();
+
+    // Before a force replace, detect local-only records and ask the user (A6).
+    if (force) {
+      const localSnap = { ...exportAll(), tombstones: state.settings.tombstones || {} };
+      const counts = localOnlyCounts(localSnap, data);
+      const totalMissing = Object.values(counts).reduce((a, b) => a + b, 0);
+      if (totalMissing > 0) {
+        const detail = Object.entries(counts)
+          .filter(([, c]) => c > 0)
+          .map(([s, c]) => `${c} × ${s}`)
+          .join(', ');
+        const ok = await confirmDialog({
+          title: t('sync_replace_title'),
+          text: t('sync_replace_text', { n: totalMissing, detail }),
+          yes: t('sync_replace_yes'),
+          no: t('sync_replace_no'),
+          danger: true,
+        });
+        if (!ok) return false;
+      }
+    }
+
     if (force) await saveSettings({ syncForcePull: true });
     await handleRemote(data);
     setStatus('ok');
