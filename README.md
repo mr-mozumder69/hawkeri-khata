@@ -54,15 +54,13 @@ PORT=8080 npm start  # অন্য পোর্টে
 তাই মাঝে মাঝে **সেটিংস → ব্যাকআপ ডাউনলোড / শেয়ার** করে ফাইলটি ফোনে বা Google Drive-এ রাখুন।
 ফিরিয়ে আনতে **ব্যাকআপ রিস্টোর** ব্যবহার করুন।
 
-## সিংক (২–৩টি ফোনে অটো লাইভ সিংক)
+## সিংক (পরীক্ষামূলক—আসল হিসাবের ডেটার জন্য নয়)
 
-একাধিক ফোনে একসাথে হিসাব রাখতে **সেটিংস → অটো লাইভ সিংক → সিংক চালু করুন** ব্যবহার করুন:
-1. [Firebase Console](https://console.firebase.google.com)-এ একটি ফ্রি Spark প্রজেক্ট ও **Realtime Database** তৈরি করুন (কার্ড লাগে না; সীমা: ১০০টি সংযোগ, ১ GB স্টোরেজ, মাসে ১০ GB ডাউনলোড — সীমা ছাড়ালেও ডেটা মোছে না)।
-2. **Rules** ট্যাবে ৩০ দিনের test-mode rule বদলে স্থায়ী রুল দিন:
-   ```json
-   { "rules": { "hawkeri-khata": { "$code": { ".read": true, ".write": true } } } }
-   ```
-3. সব ফোনে একই Firebase URL এবং একটি শক্তিশালী গোপন সিংক কোড (কমপক্ষে ১২ অক্ষর — এটাই পাসওয়ার্ড) দিন। অফলাইনে লেখা এন্ট্রি অনলাইনে এলেই রেকর্ড-ভিত্তিক মার্জ হয়ে সব ফোনে চলে যাবে। পাশাপাশি সপ্তাহে একবার ব্যাকআপ ডাউনলোড করে রাখুন।
+**গুরুত্বপূর্ণ:** বর্তমান sync client Firebase Realtime Database REST API-তে সরাসরি পড়ে/লেখে; এটি Firebase Authentication ব্যবহার করে না। Sync code-কে database access-এর নিরাপদ পাসওয়ার্ড ভাববেন না। Firebase rules যদি unauthenticated read/write অনুমতি দেয়, database-এর ডেটা অন্যরাও পড়তে বা বদলাতে পারে।
+
+তাই **আসল бизнес/গ্রাহক/ব্যক্তিগত হিসাবের ডেটা sync করবেন না**। Offline/local mode এবং backup ব্যবহার করুন। Sync পরীক্ষা করতে হলে disposable Firebase project ও শুধুমাত্র fake data ব্যবহার করুন; database rules-এ unauthenticated public access চালু করবেন না। Authentication ও per-user access rules অ্যাপে যোগ না হওয়া পর্যন্ত authenticated Firebase rules ব্যবহার করলে বর্তমান sync কাজ করবে না।
+
+Production-এ নিরাপদ sync চালু করতে অ্যাপেই Firebase Authentication, user-owned data paths, এবং সেগুলো যাচাই করে এমন database rules যোগ করা প্রয়োজন।
 
 ## ডেভেলপারদের জন্য
 
