@@ -58,7 +58,7 @@ PORT=8080 npm start  # অন্য পোর্টে
 
 **গুরুত্বপূর্ণ:** বর্তমান sync client Firebase Realtime Database REST API-তে সরাসরি পড়ে/লেখে; এটি Firebase Authentication ব্যবহার করে না। Sync code-কে database access-এর নিরাপদ পাসওয়ার্ড ভাববেন না। Firebase rules যদি unauthenticated read/write অনুমতি দেয়, database-এর ডেটা অন্যরাও পড়তে বা বদলাতে পারে।
 
-তাই **আসল бизнес/গ্রাহক/ব্যক্তিগত হিসাবের ডেটা sync করবেন না**। Offline/local mode এবং backup ব্যবহার করুন। Sync পরীক্ষা করতে হলে disposable Firebase project ও শুধুমাত্র fake data ব্যবহার করুন; database rules-এ unauthenticated public access চালু করবেন না। Authentication ও per-user access rules অ্যাপে যোগ না হওয়া পর্যন্ত authenticated Firebase rules ব্যবহার করলে বর্তমান sync কাজ করবে না।
+তাই **আসল ব্যবসা, গ্রাহক বা ব্যক্তিগত হিসাবের ডেটা sync করবেন না**। Offline/local mode এবং backup ব্যবহার করুন। Sync পরীক্ষা করতে হলে disposable Firebase project ও শুধুমাত্র fake data ব্যবহার করুন; database rules-এ unauthenticated public access চালু করবেন না। Authentication ও per-user access rules অ্যাপে যোগ না হওয়া পর্যন্ত authenticated Firebase rules ব্যবহার করলে বর্তমান sync কাজ করবে না।
 
 Production-এ নিরাপদ sync চালু করতে অ্যাপেই Firebase Authentication, user-owned data paths, এবং সেগুলো যাচাই করে এমন database rules যোগ করা প্রয়োজন।
 
